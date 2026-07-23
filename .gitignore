@@ -1,0 +1,10 @@
+.venv/
+archives/
+
+# Runtime state — regenerated per machine, never committed
+time_dweller_leaderboard.json
+time_dweller_last_player.json
+
+# Python / pytest artifacts
+__pycache__/
+.pytest_cache/

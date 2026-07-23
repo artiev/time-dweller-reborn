@@ -1,0 +1,305 @@
+import pygame as pg,random as rd,math as mt,json,os
+SW,SH,FPS,GT=1600,900,60,"Time Dweller"
+W,K,R,DR,O,Y,G,DG,B,LB,GRY,SDC,WRC=(255,255,255),(0,0,0),(255,0,0),(139,0,0),(255,165,0),(255,255,0),(0,255,0),(0,100,0),(0,0,255),(173,216,230),(128,128,128),(200,170,130,150),(150,180,255,100)
+LBF,LPF,MF="tim_dweller_leaderboard.json","time_dweller_last_player.json","your_8bit_music.ogg"
+S_M,S_GN,S_P,S_GO,S_PA="menu","get_name","playing","game_over","paused"
+B_G,B_S,B_W=0,1,2
+BC={B_G:(50,150,50),B_S:(210,180,140),B_W:(100,149,237)}
+BSM={B_G:1.0,B_S:0.75,B_W:0.5}
+GDC,SDC_,WDC_=(40,120,40),(190,160,120),(120,169,255,100)
+CH_S=10 # Crosshair size (half-length of a line)
+def f_dtmi(s,t,x,y,z,cl,ia,ic=False,bc=K,ba=128):
+ f=pg.font.Font(None,z);ft=f"{'> ' if ia else '  '}{t}";fcl=G if ia else cl;ts=f.render(ft,True,fcl);tr=ts.get_rect()
+ if ic:tr.center=(x,y)
+ else:tr.topleft=(x,y)
+ bri=tr.inflate(10,5)
+ if bc:bgs=pg.Surface(bri.size,pg.SRCALPHA);bgs.fill((*bc[:3],ba));s.blit(bgs,bri.topleft)
+ s.blit(ts,tr);return tr
+def f_dt(s,t,z,x,y,cl=W,fn=None,ca=False,rb=None):
+ f=pg.font.Font(fn,z) if fn else pg.font.Font(None,z);ts=f.render(t,True,cl);tr=ts.get_rect()
+ if ca:tr.center=(x,y)
+ else:tr.topleft=(x,y)
+ if rb:
+  br=tr.inflate(8,4)
+  if len(rb)==4:bgs=pg.Surface(br.size,pg.SRCALPHA);bgs.fill(rb);s.blit(bgs,br.topleft)
+  else:pg.draw.rect(s,rb,br)
+ s.blit(ts,tr);return tr
+def f_ljd(fp,dv):
+ if not os.path.exists(fp):return dv
+ try:
+  with open(fp,'r')as f:return json.load(f)
+ except(json.JSONDecodeError,IOError):return dv
+def f_sjd(fp,d):
+ try:
+  with open(fp,'w')as f:json.dump(d,f,indent=4)
+ except IOError:print(f"Error saving data to {fp}.")
+def f_ll():return f_ljd(LBF,[])
+def f_sl(ld):f_sjd(LBF,ld)
+def f_asl(n,sc,ld):ld.append({"name":n,"score":sc});ld.sort(key=lambda i:i["score"],reverse=True);return ld[:5]
+def f_llpn():return f_ljd(LPF,{}).get("last_name","")
+def f_slpn(n):f_sjd(LPF,{"last_name":n})
+def f_gmd():
+ md=[[B_G for _ in range(SW//40)]for _ in range(SH//40)];np=int(20*(SW/800))
+ for _ in range(np):
+  b=rd.choice([B_S,B_W,B_G,B_G,B_G]);px=rd.randint(3,(SW//40)//3);py=rd.randint(3,(SH//40)//3);sx=rd.randint(0,(SW//40)-px);sy=rd.randint(0,(SH//40)-py)
+  for r in range(sy,sy+py):
+   for c in range(sx,sx+px):
+    if 0<=r<(SH//40)and 0<=c<(SW//40):md[r][c]=b
+ return md
+def f_gtb(x,y,md):
+ tx=max(0,min(int(x//40),(SW//40)-1));ty=max(0,min(int(y//40),(SH//40)-1));return md[ty][tx]
+def f_dms(s,md):
+ ebw=40//6
+ def _ab(tsf,tr,nbv,ebw_,tsz,ihc,ips):
+  nc=BC.get(nbv,K);dims=(ebw_,tsz)if ihc else(tsz,ebw_);bs=pg.Surface(dims,pg.SRCALPHA);bs.fill((*nc[:3],100))
+  if ihc:px=tr.right-ebw_ if ips else tr.left;py=tr.top
+  else:px=tr.left;py=tr.bottom-ebw_ if ips else tr.top
+  tsf.blit(bs,(px,py))
+ for ri,rdt in enumerate(md):
+  for ci,bv in enumerate(rdt):
+   tr=pg.Rect(ci*40,ri*40,40,40);bc=BC.get(bv,K);pg.draw.rect(s,bc,tr);rd.seed(ri*(SW//40)+ci+len(md))
+   if bv==B_G:
+    for _ in range(5):spx=tr.x+rd.randint(0,40-2);spy=tr.y+rd.randint(0,40-2);pg.draw.rect(s,GDC,(spx,spy,2,2))
+   elif bv==B_S:
+    for i in range(2):syo=rd.randint(40//4,40*3//4);pg.draw.line(s,SDC_,(tr.left,tr.top+syo+mt.sin(ci*0.5+i*mt.pi)*3),(tr.right,tr.top+syo+mt.sin(ci*0.5+i*mt.pi+1)*3),1)
+   elif bv==B_W:
+    for _ in range(2):cr=rd.randint(40//8,40//4);cx=tr.centerx+rd.randint(-40//4,40//4);cy=tr.centery+rd.randint(-40//4,40//4);ts=pg.Surface((cr*2,cr*2),pg.SRCALPHA);pg.draw.circle(ts,WDC_,(cr,cr),cr);s.blit(ts,(cx-cr,cy-cr))
+   if ci+1<(SW//40)and md[ri][ci+1]!=bv:_ab(s,tr,md[ri][ci+1],ebw,40,True,True)
+   if ci>0 and md[ri][ci-1]!=bv:_ab(s,tr,md[ri][ci-1],ebw,40,True,False)
+   if ri+1<(SH//40)and md[ri+1][ci]!=bv:_ab(s,tr,md[ri+1][ci],ebw,40,False,True)
+   if ri>0 and md[ri-1][ci]!=bv:_ab(s,tr,md[ri-1][ci],ebw,40,False,False)
+ rd.seed()
+def f_dhb(s,ch,mh,x,y,w,h,oc=GRY,st=False,tc=W,tfs=16):
+ ch=max(0,ch);fr=ch/mh;bc=G if fr>0.6 else Y if fr>0.3 else R;orct=pg.Rect(x,y,w,h);frct=pg.Rect(x,y,int(w*fr),h);pg.draw.rect(s,DR,orct);pg.draw.rect(s,bc,frct);pg.draw.rect(s,oc,orct,2)
+ if st:ht=f"{ch} / {mh}";f=pg.font.Font(None,tfs);ts=f.render(ht,True,tc);tr=ts.get_rect(center=orct.center);s.blit(ts,tr)
+def f_cap(Pc,p,ags,sps):o=Pc(p);ags.add(o);sps.add(o)
+class P(pg.sprite.Sprite):
+ def __init__(s):super().__init__();s.image=pg.Surface([20,20],pg.SRCALPHA);pg.draw.circle(s.image,B,(10,10),10);s.rect=s.image.get_rect(center=(SW//2,SH//2));s.pos=pg.math.Vector2(s.rect.center);s.ospd=7;s.mhp=5;s.bspd=5.0;s.reset()
+ def update(s,dx,dy,md,pgrps):
+  cb=f_gtb(s.pos.x,s.pos.y,md);sm=BSM.get(cb,1.0);cs=s.ospd*sm;mvd=False;mv=pg.math.Vector2(dx,dy)
+  if mv.length_squared()>0:
+   mv.normalize_ip();s.pos+=mv*cs;s.pos.x=max(10,min(s.pos.x,SW-10));s.pos.y=max(10,min(s.pos.y,SH-10));s.rect.center=s.pos;mvd=True
+   if cb==B_S:
+    for _ in range(2):f_cap(DP,s.rect.midbottom,pgrps['all_sprites'],pgrps['dust_particles'])
+   elif cb==B_W:
+    for _ in range(1):f_cap(RP,s.rect.center,pgrps['all_sprites'],pgrps['ripple_particles'])
+  return mvd
+ def attempt_shoot(s,cgf,tp,ags,bsg):
+  if(cgf-s.lsf)>=s.fif:
+   d=pg.math.Vector2(tp)-s.pos
+   if d.length_squared()==0:d.xy=0,-1
+   else:d.normalize_ip()
+   sa=rd.uniform(-s.csd/2,s.csd/2);fd=d.rotate(sa);bullet_instance=BLT(s.pos.copy(),fd);ags.add(bullet_instance);bsg.add(bullet_instance);s.lsf=cgf;return True
+  return False
+ def take_damage(s,a):s.chp=max(0,s.chp-a)
+ def draw_player_health_bar(s,sf):f_dhb(sf,s.chp,s.mhp,10,10,150,20,GRY,True,W,16)
+ def increase_fire_rate_and_spread(s,frf,si):s.fif=max(1,s.fif*0.85);s.csd+=1.0
+ def reset(s):s.pos.xy=SW//2,SH//2;s.rect.center=s.pos;s.chp=s.mhp;s.fif=FPS/5.0;s.lsf=-s.fif;s.csd=s.bspd
+ def draw_bullet_spread_lines(s,sf,mp):
+  if s.chp<=0:return
+  d=pg.math.Vector2(mp)-s.pos
+  if d.length_squared()==0:d.xy=0,-1
+  else:d.normalize_ip()
+  hs=s.csd/2;vtd=[d.rotate(-hs),d.rotate(hs)];dden=max(1,15-1)
+  for v in vtd:
+   for i in range(15):
+    df=i/dden;dp=s.pos+v*(df*150);al=max(0,255*(1-df));ds=pg.Surface((2,2),pg.SRCALPHA);pg.draw.circle(ds,(*Y,int(al)),(1,1),1);sf.blit(ds,(int(dp.x)-1,int(dp.y)-1))
+class E(pg.sprite.Sprite):
+ def __init__(s):
+  super().__init__();s.mhp=rd.randint(1,3);s.chp=s.mhp;s.cl={3:R,2:O}.get(s.mhp,Y);s.image=pg.Surface([16,16],pg.SRCALPHA);pg.draw.circle(s.image,s.cl,(8,8),8);ed=rd.choice(['top','bottom','left','right']);x,y=0,0
+  if ed=='top':x,y=rd.randint(8,SW-8),-8
+  elif ed=='bottom':x,y=rd.randint(8,SW-8),SH+8
+  elif ed=='left':x,y=-8,rd.randint(8,SH-8)
+  else:x,y=SW+8,rd.randint(8,SH-8)
+  s.rect=s.image.get_rect(center=(x,y));s.pos=pg.math.Vector2(s.rect.center);s.ospd=1.5
+ def update(s,pp,md,pgrps):
+  cb=f_gtb(s.pos.x,s.pos.y,md);sm=BSM.get(cb,1.0);es=s.ospd*cesf*sm;dtp=pp-s.pos
+  if dtp.length_squared()>0:
+   dtp.normalize_ip();s.pos+=dtp*es;s.rect.center=s.pos
+   if cb==B_S:
+    for _ in range(2//2):f_cap(DP,s.rect.midbottom,pgrps['all_sprites'],pgrps['dust_particles'])
+   elif cb==B_W:
+    for _ in range(1):f_cap(RP,s.rect.center,pgrps['all_sprites'],pgrps['ripple_particles'])
+ def take_damage(s,a,ags,exg,psg,mdr,kbd=None):
+  s.chp-=a
+  if s.chp<=0:
+   exi=EX(s.rect.center);ags.add(exi);exg.add(exi);sd=kbd if kbd else pg.math.Vector2(rd.uniform(-1,1),rd.uniform(-1,1))
+   if sd.length_squared()==0:sd.xy=0,-1
+   else:sd.normalize_ip()
+   for _ in range(10):
+    ov=sd.rotate(rd.uniform(-180,180))*rd.uniform(0,8*3.5);sp=s.rect.center+ov;ss=rd.randint(1,3);sb=f_gtb(sp[0],sp[1],mdr);mk=PSM(sp,ss,DR,sb);ags.add(mk);psg.add(mk)
+   s.kill();return True
+  return False
+ def draw_health_bar(s,sf):bw=8*2.5;bx=s.rect.centerx-bw/2;by=s.rect.top-3-7;f_dhb(sf,s.chp,s.mhp,bx,by,bw,7,GRY,False)
+class BLT(pg.sprite.Sprite):
+ def __init__(s,spv,dv):super().__init__();s.image=pg.Surface([10,10],pg.SRCALPHA);pg.draw.circle(s.image,Y,(5,5),5);s.rect=s.image.get_rect(center=spv);s.pos=pg.math.Vector2(spv);s.dir=dv;s.spd=15
+ def update(s):
+  s.pos+=s.dir*s.spd;s.rect.center=s.pos
+  if not(0<s.rect.centerx<SW and 0<s.rect.centery<SH):s.kill()
+class FP(pg.sprite.Sprite):
+ def __init__(s,cp):
+  super().__init__();s.image_orig=pg.Surface([20,20],pg.SRCALPHA);pg.draw.circle(s.image_orig,DG,(10,10),10);tps=[(10,10*0.3),(10*0.5,10*1.5),(10*1.5,10*1.5)];pg.draw.polygon(s.image_orig,Y,tps);s.gaf=2*mt.pi*0.75;s.gmer=4;s.gc=(*Y,70);s.image=s.image_orig.copy();s.rect=s.image.get_rect(center=cp);s.stm=pg.time.get_ticks();s.vis=True;s.lbtm=s.stm
+ def update(s):
+  ctm=pg.time.get_ticks();em=ctm-s.stm
+  if em>6000:s.kill();return
+  if em>6000-1000 and ctm-s.lbtm>200:s.vis=not s.vis;s.lbtm=ctm
+  if s.vis:
+   ts=ctm/1000.0;ph=ts*s.gaf;cgo=s.gmer*(0.5+0.5*mt.sin(ph));gss=(10+s.gmer)*2;temp_image=pg.Surface((gss,gss),pg.SRCALPHA);gc=(gss//2,gss//2);pg.draw.circle(temp_image,s.gc,gc,10+int(cgo));temp_image.blit(s.image_orig,(gc[0]-10,gc[1]-10));s.image=temp_image;s.rect=s.image.get_rect(center=s.rect.center)
+  else:s.image=pg.Surface((1,1),pg.SRCALPHA);s.rect=s.image.get_rect(center=s.rect.center)
+ def apply_effect(s,pobj):global cesf;pobj.increase_fire_rate_and_spread(0.85,1.0);cesf*=(1+0.07)
+class EX(pg.sprite.Sprite):
+ def __init__(s,cc):super().__init__();s.c=cc;s.cfi=0;s.asd=FPS//20 if 20>0 else 1;s.image=pg.Surface([60,60],pg.SRCALPHA);s.rect=s.image.get_rect(center=s.c);s.gftc=0
+ def update(s):
+  s.gftc+=1
+  if s.gftc>=s.asd:
+   s.cfi+=1;s.gftc=0
+   if s.cfi>=20:s.kill();return
+  s.image.fill((0,0,0,0));prg=s.cfi/20 if 20>0 else 1.0;rad=int(30*prg);al=int(255*(1-prg));ic=(30,30);pg.draw.circle(s.image,(*Y,al),ic,rad)
+  if rad>5:pg.draw.circle(s.image,(*O,al),ic,int(rad*0.7))
+  if rad>10:pg.draw.circle(s.image,(*R,al//2),ic,int(rad*0.4))
+class PSM(pg.sprite.Sprite):
+ def __init__(s,p,sz,cl,bt):super().__init__();s.image=pg.Surface([sz*2,sz*2],pg.SRCALPHA);pg.draw.circle(s.image,cl,(sz,sz),sz);s.rect=s.image.get_rect(center=p);s.stm=pg.time.get_ticks();s.lfm=500 if bt==B_W else -1
+ def update(s):
+  if s.lfm>0 and pg.time.get_ticks()-s.stm>s.lfm:s.kill()
+class DP(pg.sprite.Sprite):
+ def __init__(s,p):super().__init__();s.pos=pg.math.Vector2(p);s.vel=pg.math.Vector2(rd.uniform(-0.5,0.5),rd.uniform(-0.5,-0.1))*1.0;s.stm=pg.time.get_ticks();s.lfm=300+rd.randint(-50,50);s.image=pg.Surface((2,2),pg.SRCALPHA);s.image.fill(SDC);s.rect=s.image.get_rect(center=s.pos)
+ def update(s):
+  s.pos+=s.vel;s.rect.center=s.pos;em=pg.time.get_ticks()-s.stm
+  if em>s.lfm:s.kill()
+  else:s.image.set_alpha(max(0,int(255*(1-(em/s.lfm)))))
+class RP(pg.sprite.Sprite):
+ def __init__(s,cp):super().__init__();s.cp=pg.math.Vector2(cp);s.cr=1.0;s.mr=float(15);s.es=0.3;s.stm=pg.time.get_ticks();s.lfm=float(600);s.ia=float(100);s.image=pg.Surface((int(s.mr*2),int(s.mr*2)),pg.SRCALPHA);s.rect=s.image.get_rect(center=s.cp)
+ def update(s):
+  global dt;em=pg.time.get_ticks()-s.stm
+  if em>s.lfm or s.cr>=s.mr:s.kill();return
+  s.cr+=s.es*(FPS*dt);s.cr=min(s.cr,s.mr);lr=em/s.lfm if s.lfm>0 else 1.0;rrs=(s.cr/s.mr)**2 if s.mr>0 else 1.0;al=int(s.ia*(1-lr)*(1-rrs));al=max(0,min(al,255));s.image.fill((0,0,0,0))
+  if s.cr>0 and al>0:pg.draw.circle(s.image,(*WRC[:3],al),(int(s.mr),int(s.mr)),int(s.cr),1)
+def f_rsgs(ctmv):
+ global gs,cpn,sc,gfc,estf,eks,pcs,taptm,csstm,cesf,cesif,cgmd,npstm,plr
+ for grp in[AS,ES,BS,PUS,EXS,SPLS,DSTS,RIPS]:grp.empty()
+ plr.reset();AS.add(plr)
+ if not cpn.strip():cpn="Player"
+ f_slpn(cpn);sc=0;gfc=0;estf=0.0;eks=0;pcs=0;taptm=0;csstm=ctmv;cesf=1.0;cesif=float(120);cgmd=f_gmd();npstm=ctmv+rd.randint(5000,15000);gs=S_P
+def f_hmi(eo,ol,ci,mc,lrm,uk,dk,sk):
+ ni=ci;ac=None
+ if eo.type==pg.KEYDOWN:
+  if eo.key in uk:ni=(ci-1+len(ol))%len(ol);ac="navigate"
+  elif eo.key in dk:ni=(ci+1)%len(ol);ac="navigate"
+  elif eo.key in sk:ac="select"
+ elif eo.type==pg.MOUSEBUTTONDOWN and eo.button==1:
+  for i,ot in enumerate(ol):
+   if ot in lrm and lrm[ot].collidepoint(mc):ni=i;ac="select";break
+ elif eo.type==pg.MOUSEMOTION:
+  for i,ot in enumerate(ol):
+   if ot in lrm and lrm[ot].collidepoint(mc):
+    if ni!=i:ac="navigate"
+    ni=i;break
+ return ni,ac
+def f_dpgo(ts,cgs,mo,si,mxy,lrd,cs,tpm,ekv,bcv):
+ global rdfm;ovl=pg.Surface((SW,SH),pg.SRCALPHA);ovl.fill((0,0,0,180));ts.blit(ovl,(0,0));ttl="Game Paused"if cgs==S_PA else"Game Over";tcl=Y if cgs==S_PA else R;f_dt(ts,ttl,72,SW//2,SH*0.2,tcl,None,True);ts_s=tpm/1000.0 if tpm>0 else 0.0;sy,sfs=SH*0.35,28;f_dt(ts,f"Time Played: {ts_s:.1f}s",sfs,SW//2,sy,W,None,True);f_dt(ts,f"Enemies Killed: {ekv}",sfs,SW//2,sy+35,W,None,True);f_dt(ts,f"Boosts Picked Up: {bcv}",sfs,SW//2,sy+70,W,None,True);scl="Current Score: "if cgs==S_PA else"Final Score: ";sfsm=0 if cgs==S_PA else 4;f_dt(ts,f"{scl}{cs}",sfs+sfsm,SW//2,sy+105,Y,None,True);myp=SH*0.65
+ for i,os in enumerate(mo):
+  isk=(i==si);imh=(os in lrd and lrd[os].collidepoint(mxy));ir=f_dtmi(ts,os,SW//2,myp+i*60,40,W,isk or imh,True);rdfm[os]=ir
+pg.init();pg.mixer.init();scr=pg.display.set_mode((SW,SH));pg.display.set_caption(GT);clk=pg.time.Clock();dt=0
+pg.mouse.set_visible(False) # Hide system mouse cursor
+gs=S_M;cpn=f_llpn();iact=False;ldb=f_ll();mbmd=f_gmd();cgmd=f_gmd()
+AS,ES,BS,PUS,EXS,SPLS,DSTS,RIPS=pg.sprite.Group(),pg.sprite.Group(),pg.sprite.Group(),pg.sprite.Group(),pg.sprite.Group(),pg.sprite.Group(),pg.sprite.Group(),pg.sprite.Group()
+plr=P()
+eks,pcs,taptm,csstm,cesf,sc,gfc,estf,cesif,npstm=0,0,0,0,1.0,0,0,0.0,float(120),0
+mmo,pmo,gomo=["Start New Game","Exit"],["Resume","Main Menu"],["Main Menu"];soi=0;rdfm={};rflm={}
+if os.path.exists(MF):
+ try:pg.mixer.music.load(MF);print(f"Music '{MF}' loaded.")
+ except pg.error as e:print(f"Error loading music '{MF}': {e}")
+else:print(f"Warning: Music file '{MF}' not found.")
+run=True
+while run:
+ dt=clk.tick(FPS)/1000.0;
+ if dt==0:dt=1.0/FPS
+ ctm=pg.time.get_ticks();mp=pg.mouse.get_pos();rflm=rdfm.copy();rdfm.clear()
+ for evt in pg.event.get():
+  if evt.type==pg.QUIT:run=False
+  if gs==S_M:
+   pg.mouse.set_visible(True) # Show mouse in menu
+   soi,act=f_hmi(evt,mmo,soi,mp,rflm,[pg.K_UP,pg.K_w],[pg.K_DOWN,pg.K_s],[pg.K_RETURN,pg.K_SPACE])
+   if act=="select":
+    oc=mmo[soi]
+    if oc=="Start New Game":gs=S_GN;iact=True;soi=0;pg.mouse.set_visible(True) # Ensure mouse visible for name input
+    elif oc=="Exit":run=False
+  elif gs==S_GN:
+   pg.mouse.set_visible(True) # Show mouse for name input
+   if evt.type==pg.KEYDOWN:
+    if iact:
+     if evt.key==pg.K_RETURN:f_rsgs(ctm);pg.mouse.set_visible(False) # Hide mouse for playing state
+     elif evt.key==pg.K_BACKSPACE:cpn=cpn[:-1]
+     elif len(cpn)<15:cpn+=evt.unicode
+    elif evt.key==pg.K_RETURN and not iact and cpn.strip():f_rsgs(ctm);pg.mouse.set_visible(False) # Hide mouse for playing state
+   elif evt.type==pg.MOUSEBUTTONDOWN and evt.button==1:ibr=pg.Rect(SW//2-150,SH//2-25,300,50);iact=ibr.collidepoint(mp)
+  elif gs==S_P:
+   pg.mouse.set_visible(False) # Ensure mouse hidden during play
+   if evt.type==pg.KEYDOWN and evt.key==pg.K_ESCAPE:gs=S_PA;taptm+=(ctm-csstm);soi=0;pg.mouse.set_visible(True) # Show mouse in pause
+  elif gs==S_PA:
+   pg.mouse.set_visible(True) # Show mouse in pause
+   soi,act=f_hmi(evt,pmo,soi,mp,rflm,[pg.K_UP,pg.K_w],[pg.K_DOWN,pg.K_s],[pg.K_RETURN,pg.K_SPACE,pg.K_ESCAPE])
+   if act=="select":
+    oc=pmo[soi]
+    if oc=="Resume"or(evt.type==pg.KEYDOWN and evt.key==pg.K_ESCAPE and soi==pmo.index("Resume")):gs=S_P;csstm=ctm;pg.mouse.set_visible(False) # Hide mouse for playing
+    elif oc=="Main Menu":gs=S_M;mbmd=f_gmd();soi=0 # Mouse visibility handled by S_M state
+   elif evt.type==pg.KEYDOWN and evt.key==pg.K_ESCAPE and act!="select":
+    if pmo[soi]=="Resume":gs=S_P;csstm=ctm;pg.mouse.set_visible(False) # Hide mouse for playing
+  elif gs==S_GO:
+   pg.mouse.set_visible(True) # Show mouse in game over
+   soi,act=f_hmi(evt,gomo,soi,mp,rflm,[],[],[pg.K_RETURN,pg.K_SPACE,pg.K_m,pg.K_ESCAPE])
+   if act=="select":gs=S_M;mbmd=f_gmd();soi=0 # Mouse visibility handled by S_M state
+ if gs==S_M:
+  scr.fill(K);f_dms(scr,mbmd)
+  if os.path.exists(MF)and not pg.mixer.music.get_busy():
+   try:pg.mixer.music.play(-1)
+   except pg.error as e:print(f"Could not play music: {e}")
+  f_dt(scr,GT,60,SW*0.25,SH*0.15,Y,None,True,(*K,180));mys=SH*0.35
+  for i,ot in enumerate(mmo):
+   is_k=(i==soi);is_m_h=(ot in rflm and rflm[ot].collidepoint(mp));rct=f_dtmi(scr,ot,SW*0.05,mys+i*60,40,W,is_k or is_m_h);rdfm[ot]=rct
+  lbx=SW*0.75;f_dt(scr,"Leaderboard:",36,lbx,SH*0.15,LB,None,True,(*K,128))
+  if ldb:
+   for i,en in enumerate(ldb):f_dt(scr,f"{i+1}. {en['name']}: {en['score']}",28,lbx,SH*0.25+i*45,W,None,True,(*K,100))
+  else:f_dt(scr,"No scores yet!",28,lbx,SH*0.25+15,GRY,None,True,(*K,100))
+ elif gs==S_GN:
+  scr.fill(K);f_dt(scr,"Enter Your Name:",48,SW//2,SH//3,W,None,True);ibsr=pg.Rect(SW//2-150,SH//2-25,300,50);pg.draw.rect(scr,LB if iact else W,ibsr,2);ns=pg.font.Font(None,40).render(cpn,True,W);scr.blit(ns,(ibsr.x+5,ibsr.y+(ibsr.height-ns.get_height())//2));f_dt(scr,"Press Enter to Start",30,SW//2,SH//2+50,GRY,None,True)
+ elif gs==S_P:
+  gfc+=1;kys=pg.key.get_pressed();pdx=(kys[pg.K_d]or kys[pg.K_RIGHT])-(kys[pg.K_a]or kys[pg.K_LEFT]);pdy=(kys[pg.K_s]or kys[pg.K_DOWN])-(kys[pg.K_w]or kys[pg.K_UP]);pcol={'all_sprites':AS,'dust_particles':DSTS,'ripple_particles':RIPS};pmvd=plr.update(pdx,pdy,cgmd,pcol)
+  if pmvd and plr.chp>0:plr.attempt_shoot(gfc,mp,AS,BS)
+  cesif*=(1.0-(0.01*dt));cesif=max(cesif,FPS/10);estf+=FPS*dt
+  if estf>=cesif and len(ES)<15:ne=E();AS.add(ne);ES.add(ne);estf=0.0
+  if ctm>=npstm:
+   if not any(isinstance(s,FP)for s in PUS):pup=(rd.randint(10,SW-10),rd.randint(10,SH-10));npu=FP(pup);AS.add(npu);PUS.add(npu)
+   npstm=ctm+rd.randint(5000,15000)
+  BS.update();PUS.update();EXS.update();DSTS.update();RIPS.update();SPLS.update()
+  if pmvd:
+   for eo in ES:eo.update(plr.pos,cgmd,pcol)
+  for puo in pg.sprite.spritecollide(plr,PUS,True,pg.sprite.collide_circle):puo.apply_effect(plr);pcs+=1
+  for bo in list(BS):
+   hel=pg.sprite.spritecollide(bo,ES,False,pg.sprite.collide_circle)
+   if hel:
+    eh=hel[0]
+    if eh.alive():
+     if eh.take_damage(1,AS,EXS,SPLS,cgmd,bo.dir):sc+=10;eks+=1
+     bo.kill()
+  if plr.chp>0:
+   cewp=pg.sprite.spritecollide(plr,ES,False,pg.sprite.collide_circle)
+   for ec in cewp:
+    plr.take_damage(1)
+    if ec.alive():
+     if ec.take_damage(ec.mhp+1,AS,EXS,SPLS,cgmd,None):eks+=1
+    if plr.chp<=0:taptm+=(ctm-csstm);ldb=f_asl(cpn,sc,ldb);f_sl(ldb);gs=S_GO;soi=0;break
+   if plr.chp<=0 and gs!=S_GO:taptm+=(ctm-csstm);ldb=f_asl(cpn,sc,ldb);f_sl(ldb);gs=S_GO;soi=0
+  scr.fill(K);f_dms(scr,cgmd);AS.draw(scr)
+  if plr.chp>0:plr.draw_bullet_spread_lines(scr,mp)
+  plr.draw_player_health_bar(scr)
+  for eo in ES:
+   if eo.alive():eo.draw_health_bar(scr)
+  f_dt(scr,f"Score: {sc}",30,SW-120,10,W,None,False,(*K,100));sps=FPS/cesif if cesif>0 else float('inf');f_dt(scr,f"Spawn: {sps:.1f}/s",20,10,SH-50,W,None,False,K);frd=FPS/plr.fif if plr.fif>0 else float('inf');pst=f"Fire Rate: {frd:.1f}/s (Spread: {plr.csd:.0f}°)";f_dt(scr,pst,20,10,SH-25,W,None,False,K)
+  pg.draw.line(scr,Y,(mp[0]-CH_S,mp[1]),(mp[0]+CH_S,mp[1]),1) # Draw horizontal crosshair line
+  pg.draw.line(scr,Y,(mp[0],mp[1]-CH_S),(mp[0],mp[1]+CH_S),1) # Draw vertical crosshair line
+ elif gs==S_PA or gs==S_GO:
+  copts=pmo if gs==S_PA else gomo;f_dpgo(scr,gs,copts,soi,mp,rflm,sc,taptm,eks,pcs)
+ pg.display.flip()
+if cpn:f_slpn(cpn)
+pg.quit()
