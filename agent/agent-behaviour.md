@@ -206,6 +206,10 @@ When the agent starts work in a new project that already has code:
 - **Branches:** `feature/<short-slug>` for feature work, per the §2 commit
   rule (branch → auto atomic commits; or stay on the default branch and ask
   each time).
+- **Integrate by fast-forward only — never merge commits.** To land a feature
+  branch, rebase it onto the target branch and fast-forward the target to the
+  branch tip; when the target is unborn/empty, simply point it at the tip.
+  Never create a merge commit. This keeps history linear.
 - **Commits are atomic and Conventional-Commits-flavoured:**
   - Type prefix, capitalized: `Feat:`, `Fix:`, `Refactor:`, `Doc:`,
     `Chore:`, and `Data:`.
@@ -233,8 +237,9 @@ When the agent starts work in a new project that already has code:
   ```
 - Use `git commit -F -` with a heredoc for multi-line messages; never
   `--no-verify` unless the human asks.
-- **Don't push, rebase, or force-push unless asked** (push is off-limits by
-  default per §2).
+- **Don't push or force-push unless asked** (push is off-limits by default per
+  §2). Rebase is the integration tool per the fast-forward rule above — used to
+  land branches, not to rewrite already-published history without asking.
 
 ---
 
