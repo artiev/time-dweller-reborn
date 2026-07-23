@@ -200,3 +200,14 @@ discrepancies, in safe order, each its own atomic commit + this log entry.
 - **Architecture:** all six discrepancies now resolved; updated
   `agent-architecture.md` ("Discrepancies … all resolved") and the README
   developer note + architecture sketch accordingly.
+
+### Commit — Doc: Add fast-forward-only integration rule to the git section.
+- **What:** Added a §6 rule: integrate feature branches by fast-forward only —
+  rebase onto the target and fast-forward the target to the tip (or point an
+  unborn/empty target at the tip); never create a merge commit. Reconciled the
+  existing "don't rebase/force-push unless asked" line so rebase is framed as
+  the landing tool, not a history-rewrite tool.
+- **Why:** user stated this as a hard rule while planning the architecture
+  refactor ("rebase is a rule, never merge, always fast forward"). Recorded in
+  memory as `git-fast-forward-no-merge`.
+- **Verified:** no code change; behaviour file edit only.
