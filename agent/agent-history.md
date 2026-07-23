@@ -502,3 +502,60 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
 - **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy src/time_dweller`
   clean (10 files); `pytest` 31 passed; headless `python -m time_dweller` boots;
   no `current_enemy_speed_factor` references remain anywhere.
+
+### Commit — Refactor: Migrate map_data to world; unify update signatures.
+- **What:** `World` gained the three sprite groups that gameplay entities spawn
+  particles into (`all_sprites`, `dust_particles`, `ripple_particles` — typed
+  `pygame.sprite.Group[pygame.sprite.Sprite]`, default-factory). `main()`
+  builds its eight group locals as before, then mirrors those three into the
+  World (`world.all_sprites = all_sprites`, etc.) so entities add to the same
+  groups main() draws. The `current_game_map_data` module global is gone:
+  `main()` sets `world.map_data = generate_map_data()` at init and in both
+  reset blocks, and draws via `draw_map_on_surface(screen, world.map_data)`;
+  `main()`'s `global` declaration is removed entirely (no module globals left).
+  `Player.update(self, dx, dy)` and `Enemy.update(self, player_pos)` dropped
+  their loose `map_data`/`particle_groups` params and now pull `map_data` and
+  the particle groups from `self.world`. `Enemy.take_damage` reads
+  `self.world.map_data`. The per-frame `particle_groups` dict in the loop is
+  removed. `conftest` builds `_world.map_data` (and the other round fields)
+  instead of the module global; docstring updated. The two player-update tests
+  drop the `md = dweller.current_game_map_data` line and the extra update
+  args (signature change), and no longer request the `groups` fixture.
+- **Why:** plan commit 9 — third and last global→World migration, and the
+  cleanup it enables: `Player`/`Enemy.update` no longer thread `map_data` and
+  a `particle_groups` dict through every call; they read their world. With
+  this, all three mutable module globals are gone and entities fully live in
+  the World.
+- **Gotcha — group identity vs. the gates (de-risked with an ad-hoc sim):**
+  the smoke boot only reaches the menu and the entity tests use their own
+  `groups` fixture, so neither gate exercises `Player.update`/`Enemy.update`
+  spawning into `world.all_sprites` during real gameplay — a group-identity
+  bug (two different group objects) would pass the gates but break the game.
+  Built a throwaway headless gameplay sim (`_sim_commit9.py`, run then
+  deleted, not committed) that monkeypatches `pygame.event.get`/`key.get_
+  pressed`/`time.Clock` to drive `main()` through menu → get_name → playing →
+  movement → quit. Baseline-passed on the pre-commit code, then passed again
+  after the rewrite — confirming the mirrored groups are the same objects
+  main() draws and the unified update path works end to end.
+- **Gotcha — mirror, not ownership, for three of eight groups:** `main()` keeps
+  all eight group locals (enemies/bullets/powerups/explosions/permanent_
+  splatters are only used by main(), not by entity update methods) and mirrors
+  the three particle groups into the World. Full ownership of all eight groups
+  by the World lands when `main()` becomes a thin driver (commits 11-12);
+  doing it now would bloat this commit without a consumer. The mirror keeps
+  single object identity (no duplication risk) because `world.all_sprites =
+  all_sprites` makes them the same object.
+- **Gotcha — mypy strict needs `Group` parameterized:** `disallow_any_generics`
+  (part of strict) flags bare `pygame.sprite.Group`. pygame-ce ships enough
+  type info for mypy to see `Group` as generic, so the fields are annotated
+  `Group[pygame.sprite.Sprite]` (entities are `Sprite` subclasses, so this is
+  precise; the bare `pygame.sprite.Group` value in `default_factory=` is a
+  value reference, not an annotation, so it's not flagged).
+- **Gotcha — `Enemy.take_damage` signature unchanged:** it still takes the
+  caller's `all_sprites_group`/`explosions_group`/`permanent_splatters_group`
+  (the enemy take-damage tests pass their own `groups` fixture groups and
+  assert membership on those), so only its internal `map_data` read migrated.
+- **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy src/time_dweller`
+  clean (10 files); `pytest` 31 passed; headless `python -m time_dweller` boots;
+  ad-hoc gameplay sim passes (menu→playing→quit, no exception); no
+  `current_game_map_data` references remain anywhere.

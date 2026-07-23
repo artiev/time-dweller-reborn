@@ -74,9 +74,9 @@ class Player(pygame.sprite.Sprite):
     self.last_shot_frame = -self.fire_interval_frames
     self.base_bullet_spread_degrees = PLAYER_BASE_BULLET_SPREAD_DEGREES
     self.current_bullet_spread_degrees = self.base_bullet_spread_degrees
-  def update(self, dx, dy, map_data, particle_groups): 
+  def update(self, dx, dy):
     """Move by (dx, dy) scaled by biome speed, clamp to the screen, and spawn step particles. Return True if moved."""
-    current_biome = get_tile_biome(self.pos.x, self.pos.y, map_data)
+    current_biome = get_tile_biome(self.pos.x, self.pos.y, self.world.map_data)
     speed_modifier = BIOME_SPEED_MODIFIERS.get(current_biome, 1.0)
     current_speed = self.original_speed * speed_modifier
     moved = False
@@ -91,11 +91,11 @@ class Player(pygame.sprite.Sprite):
       if current_biome == BIOME_SAND:
         for _ in range(DUST_PARTICLE_COUNT_PER_STEP):
           dust = DustParticle(self.world, self.rect.midbottom)
-          particle_groups['all_sprites'].add(dust); particle_groups['dust_particles'].add(dust)
+          self.world.all_sprites.add(dust); self.world.dust_particles.add(dust)
       elif current_biome == BIOME_WATER:
         for _ in range(RIPPLE_PARTICLE_COUNT_PER_STEP):
           ripple = RippleParticle(self.world, self.rect.center)
-          particle_groups['all_sprites'].add(ripple); particle_groups['ripple_particles'].add(ripple)
+          self.world.all_sprites.add(ripple); self.world.ripple_particles.add(ripple)
     return moved
   def attempt_shoot(self, current_game_frame, target_pos, all_sprites_group, bullets_group):
     """Fire a spread bullet toward target_pos if the fire interval has elapsed. Return True if fired."""
@@ -173,9 +173,9 @@ class Enemy(pygame.sprite.Sprite):
     self.rect = self.image.get_rect(center=(x,y))
     self.pos = pygame.math.Vector2(self.rect.center)
     self.original_speed = ENEMY_ORIGINAL_SPEED
-  def update(self, player_pos, map_data, particle_groups): 
-    """Chase the player at biome-scaled speed (using the global speed factor) and spawn step particles."""
-    current_biome = get_tile_biome(self.pos.x, self.pos.y, map_data)
+  def update(self, player_pos):
+    """Chase the player at biome-scaled speed (using the world speed factor) and spawn step particles."""
+    current_biome = get_tile_biome(self.pos.x, self.pos.y, self.world.map_data)
     speed_modifier = BIOME_SPEED_MODIFIERS.get(current_biome, 1.0)
     # Enemy speed scales with the round's accumulated boost factor (world state).
     effective_original_speed = self.original_speed * self.world.enemy_speed_factor
@@ -189,11 +189,11 @@ class Enemy(pygame.sprite.Sprite):
       if current_biome == BIOME_SAND:
         for _ in range(DUST_PARTICLE_COUNT_PER_STEP // 2):
           dust = DustParticle(self.world, self.rect.midbottom)
-          particle_groups['all_sprites'].add(dust); particle_groups['dust_particles'].add(dust)
+          self.world.all_sprites.add(dust); self.world.dust_particles.add(dust)
       elif current_biome == BIOME_WATER:
         for _ in range(RIPPLE_PARTICLE_COUNT_PER_STEP):
           ripple = RippleParticle(self.world, self.rect.center)
-          particle_groups['all_sprites'].add(ripple); particle_groups['ripple_particles'].add(ripple)
+          self.world.all_sprites.add(ripple); self.world.ripple_particles.add(ripple)
   def take_damage(self, amount, all_sprites_group, explosions_group, permanent_splatters_group, killing_bullet_direction=None):
     """Apply damage; on death spawn an explosion and splatters, kill self, and return True."""
     self.current_health -= amount
@@ -213,7 +213,7 @@ class Enemy(pygame.sprite.Sprite):
         splatter_size = random.randint(PERMANENT_SPLATTER_MIN_SIZE, PERMANENT_SPLATTER_MAX_SIZE)
 
         # Determine biome at splatter position for lifespan
-        splatter_biome = get_tile_biome(splatter_pos[0], splatter_pos[1], current_game_map_data) # Use current_game_map_data
+        splatter_biome = get_tile_biome(splatter_pos[0], splatter_pos[1], self.world.map_data)
 
         mark = PermanentSplatterMark(self.world, splatter_pos, splatter_size, DARK_RED, splatter_biome)
         all_sprites_group.add(mark); permanent_splatters_group.add(mark)
@@ -435,7 +435,6 @@ class RippleParticle(pygame.sprite.Sprite):
 
 def main():
   """Run the Time Dweller game: init, state machine, and main loop."""
-  global current_game_map_data
   # --- Pygame Initialization ---
   configure_logging()
   try:
@@ -457,7 +456,7 @@ def main():
   input_active = False
   leaderboard = load_leaderboard()
   menu_background_map_data = generate_map_data()
-  current_game_map_data = generate_map_data()
+  world.map_data = generate_map_data()
 
   all_sprites = pygame.sprite.Group()
   enemies = pygame.sprite.Group()
@@ -465,8 +464,14 @@ def main():
   powerups = pygame.sprite.Group()
   explosions = pygame.sprite.Group()
   permanent_splatters = pygame.sprite.Group()
-  dust_particles = pygame.sprite.Group() 
-  ripple_particles = pygame.sprite.Group() 
+  dust_particles = pygame.sprite.Group()
+  ripple_particles = pygame.sprite.Group()
+  # The three groups that Player/Enemy update spawn particles into are mirrored
+  # onto the World so entities (which hold a `world` ref) add to the same groups
+  # main() draws. The other five stay as main() locals until main() thins.
+  world.all_sprites = all_sprites
+  world.dust_particles = dust_particles
+  world.ripple_particles = ripple_particles
 
   player = Player(world)
 
@@ -554,7 +559,7 @@ def main():
               current_segment_start_time_ms = current_time_ms 
               world.enemy_speed_factor = 1.0 
               current_enemy_spawn_interval_frames = float(INITIAL_ENEMY_SPAWN_INTERVAL_FRAMES)
-              current_game_map_data = generate_map_data()
+              world.map_data = generate_map_data()
               next_powerup_spawn_time_ms = current_time_ms + random.randint(POWERUP_SPAWN_MIN_INTERVAL_MS, POWERUP_SPAWN_MAX_INTERVAL_MS)
             elif event.key == pygame.K_BACKSPACE: current_player_name = current_player_name[:-1]
             else:
@@ -571,7 +576,7 @@ def main():
             current_segment_start_time_ms = current_time_ms
             world.enemy_speed_factor = 1.0 
             current_enemy_spawn_interval_frames = float(INITIAL_ENEMY_SPAWN_INTERVAL_FRAMES)
-            current_game_map_data = generate_map_data()
+            world.map_data = generate_map_data()
             next_powerup_spawn_time_ms = current_time_ms + random.randint(POWERUP_SPAWN_MIN_INTERVAL_MS, POWERUP_SPAWN_MAX_INTERVAL_MS)
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
           input_box_rect_get_name = pygame.Rect(SCREEN_WIDTH // 2 - 150, SCREEN_HEIGHT // 2 - 25, 300, 50)
@@ -668,12 +673,7 @@ def main():
       if keys[pygame.K_a] or keys[pygame.K_LEFT]: player_dx = -1
       if keys[pygame.K_d] or keys[pygame.K_RIGHT]: player_dx = 1
 
-      particle_groups = {
-          'all_sprites': all_sprites, 
-          'dust_particles': dust_particles, 
-          'ripple_particles': ripple_particles
-      }
-      if player.update(player_dx, player_dy, current_game_map_data, particle_groups): player_moved_this_frame = True
+      if player.update(player_dx, player_dy): player_moved_this_frame = True
       if player_moved_this_frame and player.current_health > 0:
         player.attempt_shoot(game_frame_counter, mouse_pos, all_sprites, bullets)
 
@@ -694,7 +694,7 @@ def main():
 
       bullets.update(); powerups.update(); explosions.update(); dust_particles.update(); ripple_particles.update(); permanent_splatters.update() # Added permanent_splatters update
       if player_moved_this_frame:
-        for enemy_obj in enemies: enemy_obj.update(player.pos, current_game_map_data, particle_groups)
+        for enemy_obj in enemies: enemy_obj.update(player.pos)
 
       collected_powerups = pygame.sprite.spritecollide(player, powerups, True, pygame.sprite.collide_circle)
       for p_up in collected_powerups: 
@@ -728,7 +728,7 @@ def main():
             break 
 
       screen.fill(BLACK)
-      draw_map_on_surface(screen, current_game_map_data)
+      draw_map_on_surface(screen, world.map_data)
       all_sprites.draw(screen) 
       if player.current_health > 0: 
         player.draw_bullet_spread_lines(screen, mouse_pos)

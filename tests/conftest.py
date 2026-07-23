@@ -3,11 +3,10 @@
 dweller.py now guards its execution behind ``if __name__ == "__main__":`` (a
 ``main()`` function), so it can be imported without starting the game. The
 ``dweller`` fixture imports the real module, initialises pygame headless
-(SDL dummy drivers), and sets up the runtime state that entity methods read:
-the one remaining module global (``current_game_map_data``) and the ``World``
-(``dt`` and ``enemy_speed_factor`` have migrated to ``world.dt`` /
-``world.enemy_speed_factor``; ``map_data`` follows in commit 9). These are
-normally assigned inside ``main()``.
+(SDL dummy drivers), and builds the ``World`` that entity methods read their
+shared state from (``dt``, ``enemy_speed_factor``, ``map_data`` all migrated
+off the module globals in commits 7-9). These are normally assigned inside
+``main()``.
 """
 
 import os
@@ -34,14 +33,14 @@ def dweller():
   globals that entity methods read as module globals injected."""
   pygame.init()
   pygame.display.set_mode((_dweller.SCREEN_WIDTH, _dweller.SCREEN_HEIGHT))
-  _dweller.current_game_map_data = _dweller.generate_map_data()
-  # The World holds the per-frame/round state migrating out of the module
-  # globals (commits 7-9). Entity constructors require a `world` arg, so the
-  # suite builds one here. `dt` and `enemy_speed_factor` have migrated to the
-  # World (commits 7-8); `map_data` remains a module global until commit 9.
+  # The World holds the per-frame/round state that entity methods read (dt,
+  # enemy_speed_factor, map_data -- all migrated off the module globals in
+  # commits 7-9). Entity constructors require a `world` arg, so the suite
+  # builds one here and seeds the round-start fields.
   _dweller._world = _dweller.World()
   _dweller._world.dt = 1.0 / _dweller.FPS
   _dweller._world.enemy_speed_factor = 1.0
+  _dweller._world.map_data = _dweller.generate_map_data()
   return _dweller
 
 

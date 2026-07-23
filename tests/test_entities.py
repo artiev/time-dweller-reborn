@@ -103,26 +103,24 @@ def test_player_attempt_shoot_fires_then_gates_by_interval(dweller, groups):
   assert all(b in all_sprites for b in bullets)
 
 
-def test_player_update_moves_and_clamps(dweller, groups):
+def test_player_update_moves_and_clamps(dweller):
   p = dweller.Player(dweller._world)
-  md = dweller.current_game_map_data
   start = p.pos.copy()
-  moved = p.update(1, 0, md, groups["particle_groups"])
+  moved = p.update(1, 0)
   assert moved is True
   assert p.pos.x > start.x
   # No input -> no move, returns False.
   before = p.pos.copy()
-  assert p.update(0, 0, md, groups["particle_groups"]) is False
+  assert p.update(0, 0) is False
   assert p.pos == before
 
 
-def test_player_update_clamps_inside_screen(dweller, groups):
+def test_player_update_clamps_inside_screen(dweller):
   p = dweller.Player(dweller._world)
-  md = dweller.current_game_map_data
   # Park at the right edge, then push further right.
   p.pos.x = dweller.SCREEN_WIDTH
   p.rect.center = p.pos
-  p.update(1, 0, md, groups["particle_groups"])
+  p.update(1, 0)
   assert p.pos.x <= dweller.SCREEN_WIDTH - dweller.PLAYER_RADIUS
   assert p.pos.x >= dweller.PLAYER_RADIUS
 
