@@ -182,10 +182,26 @@ def load_leaderboard():
     try:
         with open(LEADERBOARD_FILE, 'r') as f: return json.load(f)
     except: return []
+def _atomic_write_json(path, data):
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, 'w') as f:
+            json.dump(data, f, indent=4)
+        os.replace(tmp, path)
+    except (IOError, OSError):
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        raise
+
+
 def save_leaderboard(leaderboard_data):
     try:
-        with open(LEADERBOARD_FILE, 'w') as f: json.dump(leaderboard_data, f, indent=4)
-    except IOError: print(f"Error saving leaderboard.")
+        _atomic_write_json(LEADERBOARD_FILE, leaderboard_data)
+    except IOError:
+        print(f"Error saving leaderboard.")
 def add_score_to_leaderboard(name, score, leaderboard_data):
     leaderboard_data.append({"name": name, "score": score})
     leaderboard_data.sort(key=lambda item: item["score"], reverse=True)
@@ -197,8 +213,9 @@ def load_last_player_name():
     except: return ""
 def save_last_player_name(name):
     try:
-        with open(LAST_PLAYER_FILE, 'w') as f: json.dump({"last_name": name}, f)
-    except IOError: print(f"Error saving last player name.")
+        _atomic_write_json(LAST_PLAYER_FILE, {"last_name": name})
+    except IOError:
+        print(f"Error saving last player name.")
 
 # --- Map Generation and Drawing ---
 def generate_map_data():

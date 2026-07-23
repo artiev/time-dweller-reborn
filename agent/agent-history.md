@@ -107,3 +107,14 @@ discrepancies, in safe order, each its own atomic commit + this log entry.
 - **Why:** PEP 8 / behaviour §3 wants stdlib leading; `dweller.py` led with
   `import pygame`. Discrepancy #5.
 - **Verified:** `pytest` 31 passed.
+
+### Commit — Refactor: Make state saves atomic via write-temp and os.replace.
+- **What:** Added a private `_atomic_write_json(path, data)` helper (write to
+  `path + ".tmp"`, `json.dump`, `os.replace` onto the target; on failure remove
+  the temp and re-raise) and routed `save_leaderboard` / `save_last_player_name`
+  through it. The `print`-on-error stays for now (discrepancy #3 swaps it for
+  logging).
+- **Why:** behaviour §3 wants atomic, idempotent state writes so a crash
+  mid-save can't leave a partial/corrupt leaderboard or last-player file.
+  Discrepancy #4.
+- **Verified:** `pytest` 31 passed (save/load roundtrip still green).
