@@ -396,3 +396,51 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
 - **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy src/time_dweller`
   clean (9 files); `pytest` 31 passed (incl. map gen/lookup tests);
   headless `python -m time_dweller` boots.
+
+### Commit — Refactor: Introduce World keystone; thread `world` through entities.
+- **What:** Added `src/time_dweller/world.py` with a `World` dataclass
+  (`dt: float`, `map_data: MapData`, `enemy_speed_factor: float`, defaults
+  mirroring the round-start values; `map_data` defaults to a generated map via
+  `field(default_factory=generate_map_data)`). Gave every entity constructor a
+  **required first `world` param** that it stores as `self.world`:
+  `Player`, `Enemy`, `Bullet`, `FireRatePowerUp`, `Explosion`,
+  `PermanentSplatterMark`, `DustParticle`, `RippleParticle`. Updated every
+  construction site to pass `world` — internal sites use the owning entity's
+  `self.world` (e.g. `Bullet(self.world, …)` in `Player.attempt_shoot`,
+  `DustParticle(self.world, …)` in `Player`/`Enemy.update`,
+  `Explosion`/`PermanentSplatterMark(self.world, …)` in `Enemy.take_damage`),
+  and `main()` builds `world = World()` and passes it to `Player`/`Enemy`/
+  `FireRatePowerUp`. `dweller.py` re-exports `World`. `conftest` builds
+  `dweller._world = dweller.World()`; `test_entities.py` passes
+  `dweller._world` to every `Player`/`Enemy`/`Bullet` construction.
+- **Why:** plan commit 6 — the keystone. Entity `update()` methods are called
+  via pygame sprite groups, which forward args to every sprite, so `world`
+  can't be passed through the group call; entities must hold the reference.
+  Threading `self.world` *before* any read migrates keeps each of the
+  global→world migrations (commits 7-9) a small, always-green flip.
+- **Deviation from plan (noted):** the plan had commit 6 also introduce
+  `Settings`/`Palette` dataclasses and have `main()` mirror the 3 globals into
+  the World. Deferred both: `Settings`/`Palette` have no consumer until commit
+  13 (`Settings.load`), so introducing them now would be dead code — they land
+  with their first consumer. The global→World mirroring is deferred to
+  commits 7/8/9, where each migration writes the global's value into the
+  World *and* flips the entity read in the same commit (self-contained, no
+  half-migrated state). So in this commit entities store `self.world` but do
+  not read it, and the module globals remain the sole source of truth — pure
+  structural plumbing, zero behavior change.
+- **Gotcha — constructor param order:** `world` is the **first** positional
+  param of every entity (e.g. `Bullet(world, start_pos, direction)`), not the
+  last. Consistent across all 8 classes and makes the "entities live in a
+  World" relationship read first at every construction site. The test
+  construction sites were updated to match (`Bullet(dweller._world, pos, dir)`).
+- **Gotcha — `MapData` alias imported into world.py:** `world.py` imports
+  `MapData` (the `list[list[int]]` alias) and `generate_map_data` from
+  `time_dweller.rendering.map`. No cycle: rendering.map → config; world →
+  rendering.map + config. world is otherwise a leaf (only `dataclasses`).
+- **Gotcha — conftest keeps the 3 globals:** tests still read
+  `dweller.current_game_map_data` directly (e.g. the player move/clamp tests),
+  so conftest still sets the 3 module globals *and* builds `_world`. The
+  globals are removed one per commit in 7-9 (each removal also updates any
+  test still reading that global).
+- **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy src/time_dweller`
+  clean (10 files); `pytest` 31 passed; headless `python -m time_dweller` boots.

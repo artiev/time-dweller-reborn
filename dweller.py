@@ -27,6 +27,7 @@ from time_dweller.log import (  # noqa: F401  (facade re-export)
 # them off this module). The logging constants (_LOG_*, _console) stay
 # local until the log module is extracted.
 from time_dweller.config import *  # noqa: F401,F403  (facade re-export)
+from time_dweller.world import World  # noqa: F401  (facade re-export)
 
 
 # --- Helper Functions ---
@@ -58,9 +59,10 @@ from time_dweller.rendering.map import (  # noqa: F401  (facade re-export)
     # --- Classes ---
 class Player(pygame.sprite.Sprite):
   """The player sprite: moves, auto-fires toward the cursor, and takes damage."""
-  def __init__(self):
+  def __init__(self, world):
     """Initialise the player centred on screen at full health with base fire rate."""
     super().__init__()
+    self.world = world
     self.image = pygame.Surface([PLAYER_RADIUS * 2, PLAYER_RADIUS * 2], pygame.SRCALPHA)
     pygame.draw.circle(self.image, BLUE, (PLAYER_RADIUS, PLAYER_RADIUS), PLAYER_RADIUS)
     self.rect = self.image.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2))
@@ -88,11 +90,11 @@ class Player(pygame.sprite.Sprite):
       moved = True
       if current_biome == BIOME_SAND:
         for _ in range(DUST_PARTICLE_COUNT_PER_STEP):
-          dust = DustParticle(self.rect.midbottom)
+          dust = DustParticle(self.world, self.rect.midbottom)
           particle_groups['all_sprites'].add(dust); particle_groups['dust_particles'].add(dust)
       elif current_biome == BIOME_WATER:
         for _ in range(RIPPLE_PARTICLE_COUNT_PER_STEP):
-          ripple = RippleParticle(self.rect.center)
+          ripple = RippleParticle(self.world, self.rect.center)
           particle_groups['all_sprites'].add(ripple); particle_groups['ripple_particles'].add(ripple)
     return moved
   def attempt_shoot(self, current_game_frame, target_pos, all_sprites_group, bullets_group):
@@ -103,7 +105,7 @@ class Player(pygame.sprite.Sprite):
       else: base_direction_vector = base_direction_vector.normalize()
       spread_angle_offset = random.uniform(-self.current_bullet_spread_degrees / 2, self.current_bullet_spread_degrees / 2)
       final_bullet_direction = base_direction_vector.rotate(spread_angle_offset)
-      bullet = Bullet(self.pos.copy(), final_bullet_direction)
+      bullet = Bullet(self.world, self.pos.copy(), final_bullet_direction)
       all_sprites_group.add(bullet); bullets_group.add(bullet)
       self.last_shot_frame = current_game_frame
       return True
@@ -152,9 +154,10 @@ class Player(pygame.sprite.Sprite):
 
 class Enemy(pygame.sprite.Sprite):
   """An enemy sprite that spawns off-screen and chases the player."""
-  def __init__(self):
+  def __init__(self, world):
     """Give the enemy random HP (1-3) with a matching colour, and spawn just off a random screen edge."""
     super().__init__()
+    self.world = world
     self.max_health = random.randint(ENEMY_MIN_HEALTH, ENEMY_MAX_HEALTH)
     self.current_health = self.max_health
     if self.max_health == 3: self.color = RED
@@ -184,18 +187,18 @@ class Enemy(pygame.sprite.Sprite):
       self.pos += direction_to_player * current_speed
       self.rect.center = self.pos
       if current_biome == BIOME_SAND:
-        for _ in range(DUST_PARTICLE_COUNT_PER_STEP // 2): 
-          dust = DustParticle(self.rect.midbottom)
+        for _ in range(DUST_PARTICLE_COUNT_PER_STEP // 2):
+          dust = DustParticle(self.world, self.rect.midbottom)
           particle_groups['all_sprites'].add(dust); particle_groups['dust_particles'].add(dust)
       elif current_biome == BIOME_WATER:
         for _ in range(RIPPLE_PARTICLE_COUNT_PER_STEP):
-          ripple = RippleParticle(self.rect.center)
+          ripple = RippleParticle(self.world, self.rect.center)
           particle_groups['all_sprites'].add(ripple); particle_groups['ripple_particles'].add(ripple)
   def take_damage(self, amount, all_sprites_group, explosions_group, permanent_splatters_group, killing_bullet_direction=None):
     """Apply damage; on death spawn an explosion and splatters, kill self, and return True."""
     self.current_health -= amount
     if self.current_health <= 0:
-      explosion = Explosion(self.rect.center)
+      explosion = Explosion(self.world, self.rect.center)
       all_sprites_group.add(explosion); explosions_group.add(explosion)
       base_splatter_dir = killing_bullet_direction
       if not base_splatter_dir:
@@ -212,7 +215,7 @@ class Enemy(pygame.sprite.Sprite):
         # Determine biome at splatter position for lifespan
         splatter_biome = get_tile_biome(splatter_pos[0], splatter_pos[1], current_game_map_data) # Use current_game_map_data
 
-        mark = PermanentSplatterMark(splatter_pos, splatter_size, DARK_RED, splatter_biome)
+        mark = PermanentSplatterMark(self.world, splatter_pos, splatter_size, DARK_RED, splatter_biome)
         all_sprites_group.add(mark); permanent_splatters_group.add(mark)
       self.kill()
       return True 
@@ -228,9 +231,10 @@ class Enemy(pygame.sprite.Sprite):
 
 class Bullet(pygame.sprite.Sprite):
   """A player bullet that travels in a fixed direction and dies off-screen."""
-  def __init__(self, start_pos, direction_vector):
+  def __init__(self, world, start_pos, direction_vector):
     """Create a bullet at start_pos moving along direction_vector."""
     super().__init__()
+    self.world = world
     self.image = pygame.Surface([BULLET_RADIUS * 2, BULLET_RADIUS * 2], pygame.SRCALPHA)
     pygame.draw.circle(self.image, YELLOW, (BULLET_RADIUS, BULLET_RADIUS), BULLET_RADIUS)
     self.rect = self.image.get_rect(center=start_pos)
@@ -246,9 +250,10 @@ class Bullet(pygame.sprite.Sprite):
 
 class FireRatePowerUp(pygame.sprite.Sprite):
   """A pickup that boosts fire rate and spread, and speeds enemies up."""
-  def __init__(self, center_pos):
+  def __init__(self, world, center_pos):
     """Build the power-up icon and glow image at center_pos and start its lifespan timer."""
     super().__init__()
+    self.world = world
     self.image_orig = pygame.Surface([POWERUP_ICON_RADIUS * 2, POWERUP_ICON_RADIUS * 2], pygame.SRCALPHA)
     pygame.draw.circle(self.image_orig, DARK_GREEN, (POWERUP_ICON_RADIUS, POWERUP_ICON_RADIUS), POWERUP_ICON_RADIUS)
     triangle_points = [
@@ -324,9 +329,10 @@ class FireRatePowerUp(pygame.sprite.Sprite):
 
 class Explosion(pygame.sprite.Sprite):
   """A short expanding-circle animation played on enemy death."""
-  def __init__(self, center_coords):
+  def __init__(self, world, center_coords):
     """Initialise the explosion animation centred at center_coords."""
     super().__init__()
+    self.world = world
     self.center = center_coords
     self.current_frame_index = 0
     self.animation_speed_delay = FPS // EXPLOSION_DURATION_FRAMES 
@@ -352,9 +358,10 @@ class Explosion(pygame.sprite.Sprite):
 
 class PermanentSplatterMark(pygame.sprite.Sprite):
   """A persistent blood splatter that fades only on water."""
-  def __init__(self, pos, size, color, biome_type): # Added biome_type
+  def __init__(self, world, pos, size, color, biome_type): # Added biome_type
     """Create a splatter of given size and colour whose lifespan depends on biome."""
     super().__init__()
+    self.world = world
     self.image = pygame.Surface([size * 2, size * 2], pygame.SRCALPHA)
     pygame.draw.circle(self.image, color, (size, size), size)
     self.rect = self.image.get_rect(center=pos)
@@ -374,9 +381,10 @@ class PermanentSplatterMark(pygame.sprite.Sprite):
 
 class DustParticle(pygame.sprite.Sprite):
   """A transient dust puff kicked up on sand."""
-  def __init__(self, pos):
+  def __init__(self, world, pos):
     """Create a dust puff at pos with a random upward velocity and lifespan."""
     super().__init__()
+    self.world = world
     self.pos = pygame.math.Vector2(pos)
     self.vel = pygame.math.Vector2(random.uniform(-0.5, 0.5), random.uniform(-0.5, -0.1)) * DUST_PARTICLE_SPEED_MAX
     self.spawn_time_ms = pygame.time.get_ticks()
@@ -397,9 +405,10 @@ class DustParticle(pygame.sprite.Sprite):
 
 class RippleParticle(pygame.sprite.Sprite):
   """A transient expanding ripple drawn on water."""
-  def __init__(self, center_pos):
+  def __init__(self, world, center_pos):
     """Create an expanding ripple centred at center_pos."""
     super().__init__()
+    self.world = world
     self.center_pos = pygame.math.Vector2(center_pos)
     self.current_radius = 1
     self.max_radius = RIPPLE_MAX_RADIUS
@@ -441,6 +450,7 @@ def main():
   screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
   pygame.display.set_caption(GAME_TITLE)
   clock = pygame.time.Clock()
+  world = World()
   dt = 0
 
   # --- Game Variables ---
@@ -460,7 +470,7 @@ def main():
   dust_particles = pygame.sprite.Group() 
   ripple_particles = pygame.sprite.Group() 
 
-  player = Player()
+  player = Player(world)
 
   # Gameplay Statistics (reset per round)
   enemies_killed_session = 0
@@ -672,14 +682,14 @@ def main():
       current_enemy_spawn_interval_frames = max(current_enemy_spawn_interval_frames, FPS / 10)
       enemy_spawn_timer_frames += FPS * dt 
       if enemy_spawn_timer_frames >= current_enemy_spawn_interval_frames and len(enemies) < MAX_ENEMIES:
-        new_enemy = Enemy(); all_sprites.add(new_enemy); enemies.add(new_enemy)
+        new_enemy = Enemy(world); all_sprites.add(new_enemy); enemies.add(new_enemy)
         enemy_spawn_timer_frames = 0.0
 
       if current_time_ms >= next_powerup_spawn_time_ms:
         if not any(isinstance(s, FireRatePowerUp) for s in powerups):
           pu_x = random.randint(POWERUP_ICON_RADIUS, SCREEN_WIDTH - POWERUP_ICON_RADIUS)
           pu_y = random.randint(POWERUP_ICON_RADIUS, SCREEN_HEIGHT - POWERUP_ICON_RADIUS)
-          new_powerup = FireRatePowerUp((pu_x, pu_y))
+          new_powerup = FireRatePowerUp(world, (pu_x, pu_y))
           all_sprites.add(new_powerup); powerups.add(new_powerup)
         next_powerup_spawn_time_ms = current_time_ms + random.randint(POWERUP_SPAWN_MIN_INTERVAL_MS, POWERUP_SPAWN_MAX_INTERVAL_MS)
 

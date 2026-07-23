@@ -35,6 +35,11 @@ def dweller():
   _dweller.current_game_map_data = _dweller.generate_map_data()
   _dweller.current_enemy_speed_factor = 1.0
   _dweller.dt = 1.0 / _dweller.FPS
+  # The World holds the per-frame/round state migrating out of the module
+  # globals (commits 7-9). Entity constructors now require a `world` arg, so
+  # the suite builds one here; the globals remain the source of truth for now
+  # and the World mirrors them as each field migrates.
+  _dweller._world = _dweller.World()
   return _dweller
 
 
