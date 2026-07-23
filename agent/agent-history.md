@@ -684,3 +684,94 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   `pytest` 31 passed; headless `python dweller.py` boots to menu and loads
   music; throwaway gameplay sim reaches PLAYING (302 frames, enemies spawn,
   no crash) then deleted. `pre-commit run` on staged files passes.
+
+## Commit 11b — extract `state.py` FSM (State base + Menu/GetName/Playing/Paused/GameOver); `main()` becomes a thin driver
+
+- **What:** Extracted the five game states into `src/time_dweller/state.py`: a
+  `State` base (`on_enter`/`begin_frame`/`handle_event`/`update`/`draw`) and
+  `MenuState`, `GetNameState`, `PlayingState`, `PausedState`, `GameOverState`,
+  plus a small `FSMContext` dataclass holding the cross-state shared state
+  (`world`, `player`, `leaderboard`, `player_name`, `running`). The UI locals
+  that were `main()` locals moved onto the state objects: `input_active` and
+  `selected_idx` onto GetName/Pause/GameOver; `menu_background_map_data` onto
+  MenuState; the two-frame menu rect cache (`_rects_drawn`/`_rects_from_last`,
+  swapped by `begin_frame`) onto each menu-bearing state; `player_name` and
+  `leaderboard` onto `FSMContext` (reassigned by get-name typing and player
+  death respectively). `dweller.main()` is now a thin driver: it owns pygame
+  init, the screen, the clock/dt, the event pump, and `display.flip()`, and
+  dispatches to the current state. `dweller.py` re-exports the state classes.
+- **Why:** This is the state-machine extraction the plan flagged as the hardest
+  module. It separates per-state event handling, update logic, and drawing from
+  the driver loop, so each state is independently testable (the new
+  `tests/test_state.py` covers the get-name reset paths and menu transitions)
+  and the clock/event pump can move to `engine.GameLoop` at commit 12 with the
+  state objects already in place.
+- **Design — event vs logic transitions:** `handle_event` returns a new state
+  for event-driven transitions (menu->get-name, ESC pause, RETURN resume); the
+  driver applies it immediately, before this frame's `update`/`draw` — matching
+  the legacy mid-loop `game_state` reassignment where the same frame's draw
+  uses the new state. `update` returns a new state for the logic-driven
+  transition (player death -> game-over); the driver applies it AFTER `draw` so
+  the death frame still renders the playing scene, matching the legacy block
+  where the round's draw runs after the death detection. `QUIT` and the menu
+  Exit option flip `ctx.running` instead of returning a state.
+- **Design — fresh vs resume round-reset:** `PlayingState.on_enter` does the
+  full `reset_round` + `player.reset` + `all_sprites.add(player)` only for a
+  *fresh* game (`fresh=True`, from the get-name RETURN); a resume from pause
+  (`fresh=False`) just re-bases `current_segment_start_time_ms`, so a paused
+  round resumes with its score/groups intact. This is the one deliberate
+  deviation from the plan's literal "target state's `on_enter` does the reset"
+  — a single `on_enter` can't both reset-and-respawn (new game) and
+  preserve-and-resume (pause), so the `fresh` flag selects between them. The
+  two identical legacy STATE_GET_NAME reset blocks (modulo `input_active`)
+  collapse into one `GetNameState.handle_event` RETURN path that returns
+  `PlayingState(ctx, fresh=True)`; the new test covers both `input_active`
+  states.
+- **Gotcha — pygame-ce real stubs (again):** `pygame.sprite.Group[Sprite]`
+  iteration and `spritecollide` yield `Sprite`, not the subclass, so
+  `enemy_hit.take_damage`/`max_health`, `bullet_obj.direction`,
+  `p_up.apply_effect`, `enemy_obj.draw_health_bar` flagged `attr-defined`. The
+  World groups can't be typed `Group[Enemy]` etc. because `world.py` importing
+  the entities would be circular (entities import `World`). Fixed with
+  `cast(list[Enemy], ...)` / `cast(list[Bullet], ...)` /
+  `cast(list[FireRatePowerUp], ...)` at the use sites — same pattern as the
+  commit-10 enemy health-bar int-casts, no runtime cost, behaviour preserved.
+- **Gotcha — float coords vs `draw_text`/`draw_text_menu_item` `int` params:**
+  the legacy `main()` passed `SCREEN_WIDTH * 0.25` (float) etc. to the
+  rendering helpers, which take `int` x/y. `dweller.py` is mypy-excluded so it
+  was never caught; `state.py` is strict. Every one of these is a whole number
+  (1200x800 divides evenly: 0.25->300, 0.15->120, 0.35->280, 0.65->520, ...),
+  so `int(...)` is pixel-identical. Int-cast at the call sites rather than
+  widening the rendering signatures (kept stable since commit 5).
+- **Gotcha — `ClassVar` for the option lists:** `main_menu_options`/
+  `pause_menu_options`/`game_over_menu_options` are read-only class constants
+  but ruff `RUF012` flags mutable default class attributes. Annotated
+  `ClassVar[OptionList]` (never mutated; iterated/indexed only).
+- **Gotcha — `from __future__ import annotations` for the `State` self-reference:**
+  the base `State.handle_event`/`update` return annotation `State | None`
+  references `State` inside its own class body — a `NameError` without lazy
+  annotations. The future import makes them strings; dataclass field types
+  resolve fine. Return types are `State | None` in the base (default `None`) so
+  subclass overrides are covariant — no `[override]` noise.
+- **Gotcha — `GameOverState` does NOT subclass `PausedState`:** an earlier
+  draft inherited PausedState's stats+menu draw and overrode
+  `pause_menu_options` as a property — too clever for mypy (property override)
+  and fragile. Made GameOverState a direct `State` subclass with its own draw
+  (duplicating the small stats block is clearer than the inheritance hack).
+- **Gotcha — the sim must capture `main()`'s `FSMContext`, not build its own**
+  (same trap as commit 11a's `World`): wrapped `FSMContext.__init__` and
+  `World.__init__` to stash the instances main() builds.
+- **Gotcha — forcing a player death in the sim:** the player only dies via the
+  enemy-collision path in `PlayingState.update`, and auto-fired bullets kill a
+  spawned enemy before it can collide. Fixed by holding the move key only for
+  the early playing frames (exercise movement+fire) then releasing it so the
+  player is stationary when an enemy is spawned on top of it at the death frame
+  — no bullets, guaranteed collision, deterministic game-over.
+- **Verified:** `ruff check .` clean; `yapf --diff --recursive src/time_dweller`
+  clean; `mypy src/time_dweller` clean (17 files, `state` strict-clean — the
+  hardest module, budgeted); `pytest` 36 passed (31 existing + 5 new in
+  `tests/test_state.py`); headless `python dweller.py` boots to menu and loads
+  music; throwaway FSM sim drives menu -> get_name -> playing -> pause ->
+  resume -> playing -> death -> game_over -> menu -> exit with no crash, fresh
+  round started, death score saved, loop stops on Exit, pause time banked —
+  then deleted. `pre-commit run` on staged files passes.
