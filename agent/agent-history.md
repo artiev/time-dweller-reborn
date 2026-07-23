@@ -559,3 +559,67 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   clean (10 files); `pytest` 31 passed; headless `python -m time_dweller` boots;
   ad-hoc gameplay sim passes (menu→playing→quit, no exception); no
   `current_game_map_data` references remain anywhere.
+
+
+---
+
+## Commit 10 — extract `entities/{bullet,particles,player,enemy,powerups}.py`
+
+- **What:** Moved the eight gameplay entity classes out of `dweller.py` into a
+  new `src/time_dweller/entities/` subpackage: `bullet.py` (`Bullet`),
+  `particles.py` (`Explosion`, `PermanentSplatterMark`, `DustParticle`,
+  `RippleParticle`), `player.py` (`Player`), `enemy.py` (`Enemy`),
+  `powerups.py` (`FireRatePowerUp`), plus `__init__.py` re-exporting all eight.
+  `dweller.py` now re-exports them via `from time_dweller.entities import (...)`
+  and the class bodies are gone; `import math` dropped (only the entities used
+  it; `main()` uses `os`/`random`/`sys`/`pygame`). No signature or behaviour
+  changes — the classes already took `world` (commit 6) and read shared state
+  off it (commits 7-9).
+- **Why:** plan commit 10 — the mechanical file-move half of the entity
+  extraction. Splits the 375-line class block out of the legacy facade so each
+  concern has its own module, and brings the entities under strict mypy (they
+  join the gated `time_dweller.*` package, so they had to be fully annotated).
+- **Gotcha — pygame-ce ships real stubs (pygame is NOT `Any`):** earlier
+  commits assumed `ignore_missing_imports` made pygame `Any`, but pygame-ce
+  includes `.pyi` stubs, so mypy resolves real types. Two consequences:
+  (1) `pygame.sprite.Sprite.rect`/`.image` are typed `FRect | Rect | None` /
+  `Surface | None` (sprites don't require them), so every `self.rect.center`/
+  `self.image.fill` in `update()` flagged `union-attr`. Fixed with class-level
+  `rect: pygame.Rect` (all eight classes) and `image: pygame.Surface` (the
+  three classes that read `self.image` in `update` without a fresh assignment
+  narrowing it first: `Explosion`, `DustParticle`, `RippleParticle`).
+  (2) `Surface.get_rect() -> Rect` is non-Optional, so the `None` came purely
+  from the `Sprite` property — rendering modules dodged it by using local
+  `rect` vars, not `self.rect`.
+- **Gotcha — `Player.update` `[override]`:** `Sprite.update` is typed
+  `(*args, **kwargs) -> None`; `Player.update` returns `bool` (tests assert
+  `is True`/`is False`), so mypy flags the signature mismatch. Annotated with
+  `# type: ignore[override]` — the bool return is harmless (pygame ignores
+  `group.update()` return values) and required by the tests.
+- **Gotcha — enemy health-bar geometry is float:** `Enemy.draw_health_bar`
+  computes `bar_x`/`bar_y`/`bar_width` as floats; `draw_health_bar` takes
+  `int` geometry. Int-cast at the call site (`int(bar_x)` etc.) — behaviour
+  preserved, since `pygame.Rect` truncates float args the same way. Widening
+  `hud.py`'s signature was out of scope for an entities-only commit.
+- **Gotcha — `RippleParticle.current_radius` int→float:** initialised
+  `self.current_radius = 1` (inferred `int`) then `+= self.expand_speed *
+  (FPS * self.world.dt)` (float) flagged `assignment`. Annotated
+  `self.current_radius: float = 1` (it becomes float on the first update
+  anyway).
+- **Gotcha — `FireRatePowerUp.apply_effect` cross-domain write (flagged,
+  not fixed):** it still writes `world.enemy_speed_factor` directly — a smell
+  noted in `powerups.py`'s module docstring, deferred to a follow-up
+  event-queue pass (out of scope now).
+- **Gotcha — `end-of-file-fixer` dirty-tree side effect:** running
+  `pre-commit run --all-files` to check the gate triggered the
+  `end-of-file-fixer` hook, which added trailing newlines to 8 config/doc
+  files committed without them in commits 1-9 (pre-commit wasn't installed
+  then, so the manual gate missed EOF newlines). Reverted those 8 files to
+  keep this commit scoped to entities; tree-wide trailing-newline hygiene is
+  deferred to commit 16 (final lint).
+- **Verified:** `ruff check .` clean; `yapf --diff --recursive src/time_dweller`
+  clean; `mypy src/time_dweller` clean (16 files, `entities.*` strict-clean);
+  `pytest` 31 passed; headless `python -m time_dweller` boots to menu and
+  loads music (real `main()` loop exercises all entities); `pre-commit run`
+  on staged files passes. Pure file-move (no logic/signature change) so the
+  throwaway gameplay sim from commit 9 wasn't re-run.
