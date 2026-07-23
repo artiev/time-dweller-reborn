@@ -1,0 +1,93 @@
+# Agent History — time-dweller-reborn
+
+> Running log, **constantly appended**. One dated entry per commit (what +
+> why), plus bug-hunt records (per behaviour §9) and rule-evolution notes. If
+> you resume and the log is behind the commits, backfill before new work. The
+> bug-hunt gotchas are the most valuable output of the project.
+
+## 2026-07-23 — Session 1: agent folder established
+
+- **What:** Created the `agent/` folder with three files:
+  - `agent-behaviour.md` — project-agnostic, semi-static blueprint (10
+    sections + §2a file-roles + §2b new-project onboarding).
+  - `agent-architecture.md` — project-specific "need to know" for
+    time-dweller-reborn (definition, stack, deps, layout, architecture,
+    conventions, current discrepancies).
+  - `agent-history.md` — this running log.
+- **Why:** the human wanted a behavioural contract distilled from the
+  randonneur `agent/` folder, adapted to this project. The original template
+  mixed generic rules with project-specific examples; we split them so the
+  behaviour file is a reusable blueprint and the architecture file holds the
+  living project facts.
+- **Decisions made (rule-by-rule):**
+  - §1 Technology: loose-script run model; deps recorded in architecture.
+  - §2 Working mode: revised the commit/push rule — never push; on the
+    default branch ask before every commit; on a `feature/` branch commits
+    auto-proceed; ask up front whether a feature branch is needed; flag
+    merge-conflict risk with existing branches.
+  - §2a/§2b: three-file split (behaviour / architecture / history);
+    onboarding rule — build architecture file during exploration, review
+    codebase against behaviour, raise every discrepancy, offer to adapt per
+    branching + commit strategy.
+  - §3 Coding: PEP 8 with a deliberate 2-space-indent house exception;
+    flag-and-offer on discrepancy; clear/stateful names + harmonized domain
+    vocabulary; atomic writes; no deps without asking.
+  - §4 Comments: module + function docstrings, why-not-what comments,
+    `# --- Name ---` dividers (project convention, recorded in architecture).
+  - §5 Logging: screen is the user channel; `rich`-rendered stdlib logging
+    (house standard); preflight failures to stderr + non-zero exit.
+  - §6 Git: conventional-commits with trailing period; `Data:` commit per
+    new dataset/asset; `Co-Authored-By` trailer; no push/rebase/force-push
+    unless asked.
+  - §7–§10: adapted verification (real headless pygame / pty), generic
+    bug-hunt protocol, generic communication rules.
+- **Discrepancies raised (not yet fixed):** see `agent-architecture.md` →
+  "Current discrepancies" (4-space indent, missing docstrings, `print()`
+  diagnostics, non-atomic saves, import order, no tests). To be offered as
+  refactors next, per the branching + commit strategy.
+- **Not committed:** no git commits made this session (none requested).
+  Files are written to the working tree only.
+
+## 2026-07-23 — Session 1 (continued): README rewrite + pytest suite
+
+- **README rewrite:** replaced the stub `README.md` with User and Developer
+  sections. User: requirements, install/run, controls table, core mechanics
+  (run-and-gun auto-fire, enemies-move-when-you-move, colour-coded HP, the
+  boost trade-off), tips, music credit, runtime-state note. Developer: project
+  layout, environment (Python 3.9.6 venv, deps, loose-script run model), tests
+  (how to run, what's covered, headless smoke-run command), agent-conventions
+  pointer + style highlights, the `dweller.py` architecture summary, and a
+  note pointing at the flagged discrepancies.
+- **pytest suite added** (31 tests, all passing):
+  - Installed `pytest 8.4.2` + `rich 15.0.0` into the venv (rich is a
+    house-standard dep per behaviour §5).
+  - Added `pyproject.toml` (lightweight: project metadata + dev/runtime
+    optional-deps + pytest config + `smoke` marker; no package, no entry
+    point, no build-system, per the loose-script run model).
+  - `.gitignore`: added `time_dweller_leaderboard.json`,
+    `time_dweller_last_player.json` (runtime state, regenerated per machine),
+    plus `__pycache__/` and `.pytest_cache/`.
+  - `tests/conftest.py` execs the head of `dweller.py` (everything before
+    `pygame.init()`) into a namespace and injects the two post-init globals
+    (`current_game_map_data`, `current_enemy_speed_factor`) that class methods
+    reference. This tests the real code without modifying the canonical source
+    (which has no `__main__` guard — a flagged refactor, not a drive-by fix).
+  - `tests/test_leaderboard.py`, `tests/test_map.py`, `tests/test_entities.py`
+    cover the pure logic; `tests/test_smoke_boot.py` runs the game as a real
+    subprocess under SDL dummy drivers and asserts it boots + ticks without
+    crashing.
+- **Test-design corrections worth recording (gotchas):**
+  - `add_score_to_leaderboard` does **not** truncate its input list in place —
+    it appends + sorts in place, then **returns** `leaderboard_data[:5]`. The
+    cap takes effect at the call site (`leaderboard = add_score_to_leaderboard(...)`
+    reassigns to the slice). Tests must assert on the return value, not the
+    input list length.
+  - `pygame.sprite.Sprite.alive()` means "is in ≥1 group", **not** "health > 0".
+    A non-lethal `take_damage` only `kill()`s on lethal hits; to assert
+    "stays alive" for a non-lethal hit, the sprite must first be added to a
+    group.
+- **Architecture file updated:** deps marked installed with versions; the "no
+  tests" discrepancy removed and a Testing section added; added a new flagged
+  discrepancy — `dweller.py` has no `__main__` guard (not importable without
+  starting the game).
+- **Not committed:** still no git commits (none requested).
