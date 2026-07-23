@@ -118,3 +118,13 @@ discrepancies, in safe order, each its own atomic commit + this log entry.
   mid-save can't leave a partial/corrupt leaderboard or last-player file.
   Discrepancy #4.
 - **Verified:** `pytest` 31 passed (save/load roundtrip still green).
+
+### Commit — Doc: Add module and function/class docstrings to dweller.py.
+- **What:** Added a module docstring and one-line imperative docstrings to every
+  public module function, every class, and every non-trivial method (40 added;
+  the five that already had docstrings were left alone). Done via a deterministic
+  insert script keyed on (class, name) so the four colliding `def update(self):`
+  methods each got the right per-class docstring.
+- **Why:** behaviour §4 wants a module docstring and one-line docstrings on
+  public/non-trivial functions and classes. Discrepancy #2.
+- **Verified:** `ast.parse` OK; `pytest` 31 passed.

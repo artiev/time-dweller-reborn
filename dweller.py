@@ -1,3 +1,10 @@
+"""Time Dweller -- a tiny retro arcade shooter (pygame).
+
+A player runs and guns against enemies that only move when the player
+moves. This single module holds the constants, helpers, entity classes,
+and the main loop. Run with `python dweller.py`.
+"""
+
 import json
 import math
 import os
@@ -178,11 +185,13 @@ def draw_text(surface, text, size, x, y, color=WHITE, font_name=None, center_ali
 
 # --- Data Handling Functions ---
 def load_leaderboard():
+    """Load and return the saved leaderboard list, or [] if missing or corrupt."""
     if not os.path.exists(LEADERBOARD_FILE): return []
     try:
         with open(LEADERBOARD_FILE, 'r') as f: return json.load(f)
     except: return []
 def _atomic_write_json(path, data):
+    """Write `data` as JSON to `path` atomically (temp file + os.replace)."""
     tmp = path + ".tmp"
     try:
         with open(tmp, 'w') as f:
@@ -198,20 +207,24 @@ def _atomic_write_json(path, data):
 
 
 def save_leaderboard(leaderboard_data):
+    """Persist the leaderboard list to disk atomically."""
     try:
         _atomic_write_json(LEADERBOARD_FILE, leaderboard_data)
     except IOError:
         print(f"Error saving leaderboard.")
 def add_score_to_leaderboard(name, score, leaderboard_data):
+    """Append a score, sort descending, and return the top five."""
     leaderboard_data.append({"name": name, "score": score})
     leaderboard_data.sort(key=lambda item: item["score"], reverse=True)
     return leaderboard_data[:5]
 def load_last_player_name():
+    """Return the last player name, or "" if missing or corrupt."""
     if not os.path.exists(LAST_PLAYER_FILE): return ""
     try:
         with open(LAST_PLAYER_FILE, 'r') as f: data = json.load(f); return data.get("last_name", "")
     except: return ""
 def save_last_player_name(name):
+    """Persist the last player name to disk atomically."""
     try:
         _atomic_write_json(LAST_PLAYER_FILE, {"last_name": name})
     except IOError:
@@ -219,6 +232,7 @@ def save_last_player_name(name):
 
 # --- Map Generation and Drawing ---
 def generate_map_data():
+    """Build and return a random biome grid of grass, sand, and water patches."""
     map_data = [[BIOME_GRASSLAND for _ in range(MAP_WIDTH_TILES)] for _ in range(MAP_HEIGHT_TILES)]
     num_patches = int(20 * (SCREEN_WIDTH/800)) 
     for _ in range(num_patches):
@@ -233,6 +247,7 @@ def generate_map_data():
                     map_data[r][c] = biome
     return map_data
 def get_tile_biome(x, y, map_data):
+    """Return the biome code at world coord (x, y), clamped to the grid edges."""
     tile_x = int(x // TILE_SIZE); tile_y = int(y // TILE_SIZE)
     tile_x = max(0, min(tile_x, MAP_WIDTH_TILES - 1))
     tile_y = max(0, min(tile_y, MAP_HEIGHT_TILES - 1))
@@ -290,6 +305,7 @@ def draw_map_on_surface(surface, map_data):
 
 # --- Health Bar Drawing ---
 def draw_health_bar(surface, current_hp, max_hp, x, y, width, height, outline_color=GRAY, show_text=False, text_color=WHITE, text_font_size=UI_PLAYER_HEALTH_TEXT_SIZE):
+    """Draw a colour-coded health bar (green/yellow/red) with optional text."""
     if current_hp < 0: current_hp = 0
     fill_ratio = current_hp / max_hp
     fill_width = int(width * fill_ratio)
@@ -310,7 +326,9 @@ def draw_health_bar(surface, current_hp, max_hp, x, y, width, height, outline_co
 
 # --- Classes ---
 class Player(pygame.sprite.Sprite):
+    """The player sprite: moves, auto-fires toward the cursor, and takes damage."""
     def __init__(self):
+        """Initialise the player centred on screen at full health with base fire rate."""
         super().__init__()
         self.image = pygame.Surface([PLAYER_RADIUS * 2, PLAYER_RADIUS * 2], pygame.SRCALPHA)
         pygame.draw.circle(self.image, BLUE, (PLAYER_RADIUS, PLAYER_RADIUS), PLAYER_RADIUS)
@@ -324,6 +342,7 @@ class Player(pygame.sprite.Sprite):
         self.base_bullet_spread_degrees = PLAYER_BASE_BULLET_SPREAD_DEGREES
         self.current_bullet_spread_degrees = self.base_bullet_spread_degrees
     def update(self, dx, dy, map_data, particle_groups): 
+        """Move by (dx, dy) scaled by biome speed, clamp to the screen, and spawn step particles. Return True if moved."""
         current_biome = get_tile_biome(self.pos.x, self.pos.y, map_data)
         speed_modifier = BIOME_SPEED_MODIFIERS.get(current_biome, 1.0)
         current_speed = self.original_speed * speed_modifier
@@ -346,6 +365,7 @@ class Player(pygame.sprite.Sprite):
                     particle_groups['all_sprites'].add(ripple); particle_groups['ripple_particles'].add(ripple)
         return moved
     def attempt_shoot(self, current_game_frame, target_pos, all_sprites_group, bullets_group):
+        """Fire a spread bullet toward target_pos if the fire interval has elapsed. Return True if fired."""
         if (current_game_frame - self.last_shot_frame) >= self.fire_interval_frames:
             base_direction_vector = pygame.math.Vector2(target_pos) - self.pos
             if base_direction_vector.length_squared() == 0: base_direction_vector = pygame.math.Vector2(0, -1)
@@ -358,18 +378,22 @@ class Player(pygame.sprite.Sprite):
             return True
         return False
     def take_damage(self, amount):
+        """Reduce current_health by amount, clamped at zero."""
         self.current_health -= amount
         if self.current_health < 0: self.current_health = 0
     def draw_player_health_bar(self, surface):
+        """Draw the player health bar in the top-left HUD."""
         draw_health_bar(surface, self.current_health, self.max_health, 
                         UI_PLAYER_HEALTH_BAR_X, UI_PLAYER_HEALTH_BAR_Y, 
                         UI_PLAYER_HEALTH_BAR_WIDTH, UI_PLAYER_HEALTH_BAR_HEIGHT, 
                         show_text=True, text_color=WHITE, text_font_size=UI_PLAYER_HEALTH_TEXT_SIZE)
     def increase_fire_rate_and_spread(self, fire_rate_factor, spread_increase):
+        """Multiply the fire interval by factor (floored at one frame) and widen bullet spread."""
         self.fire_interval_frames *= fire_rate_factor
         self.fire_interval_frames = max(1, self.fire_interval_frames)
         self.current_bullet_spread_degrees += spread_increase
     def reset(self):
+        """Restore position, health, fire rate, and spread to their starting values."""
         self.rect.center = (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)
         self.pos = pygame.math.Vector2(self.rect.center)
         self.current_health = self.max_health
@@ -377,6 +401,7 @@ class Player(pygame.sprite.Sprite):
         self.last_shot_frame = -self.fire_interval_frames
         self.current_bullet_spread_degrees = self.base_bullet_spread_degrees
     def draw_bullet_spread_lines(self, surface, mouse_pos):
+        """Draw the two dotted aim lines showing the current bullet spread."""
         if self.current_health <= 0: return 
         base_direction_vector = pygame.math.Vector2(mouse_pos) - self.pos
         if base_direction_vector.length_squared() == 0: base_direction_vector = pygame.math.Vector2(0, -1) 
@@ -395,7 +420,9 @@ class Player(pygame.sprite.Sprite):
                 surface.blit(dot_surface, (int(dot_pos_x) - 1, int(dot_pos_y) - 1))
 
 class Enemy(pygame.sprite.Sprite):
+    """An enemy sprite that spawns off-screen and chases the player."""
     def __init__(self):
+        """Give the enemy random HP (1-3) with a matching colour, and spawn just off a random screen edge."""
         super().__init__()
         self.max_health = random.randint(ENEMY_MIN_HEALTH, ENEMY_MAX_HEALTH)
         self.current_health = self.max_health
@@ -413,6 +440,7 @@ class Enemy(pygame.sprite.Sprite):
         self.pos = pygame.math.Vector2(self.rect.center)
         self.original_speed = ENEMY_ORIGINAL_SPEED
     def update(self, player_pos, map_data, particle_groups): 
+        """Chase the player at biome-scaled speed (using the global speed factor) and spawn step particles."""
         current_biome = get_tile_biome(self.pos.x, self.pos.y, map_data)
         speed_modifier = BIOME_SPEED_MODIFIERS.get(current_biome, 1.0)
         # Use global current_enemy_speed_factor
@@ -433,6 +461,7 @@ class Enemy(pygame.sprite.Sprite):
                     ripple = RippleParticle(self.rect.center)
                     particle_groups['all_sprites'].add(ripple); particle_groups['ripple_particles'].add(ripple)
     def take_damage(self, amount, all_sprites_group, explosions_group, permanent_splatters_group, killing_bullet_direction=None):
+        """Apply damage; on death spawn an explosion and splatters, kill self, and return True."""
         self.current_health -= amount
         if self.current_health <= 0:
             explosion = Explosion(self.rect.center)
@@ -458,6 +487,7 @@ class Enemy(pygame.sprite.Sprite):
             return True 
         return False 
     def draw_health_bar(self, surface):
+        """Draw the enemy small health bar above its sprite."""
         bar_width = ENEMY_RADIUS * 2.5
         bar_x = self.rect.centerx - bar_width / 2
         bar_y = self.rect.top - HP_BAR_PADDING_ABOVE_SPRITE - ENEMY_HP_BAR_ACTUAL_HEIGHT
@@ -466,7 +496,9 @@ class Enemy(pygame.sprite.Sprite):
                         show_text=False)
 
 class Bullet(pygame.sprite.Sprite):
+    """A player bullet that travels in a fixed direction and dies off-screen."""
     def __init__(self, start_pos, direction_vector):
+        """Create a bullet at start_pos moving along direction_vector."""
         super().__init__()
         self.image = pygame.Surface([BULLET_RADIUS * 2, BULLET_RADIUS * 2], pygame.SRCALPHA)
         pygame.draw.circle(self.image, YELLOW, (BULLET_RADIUS, BULLET_RADIUS), BULLET_RADIUS)
@@ -475,13 +507,16 @@ class Bullet(pygame.sprite.Sprite):
         self.direction = direction_vector
         self.speed = BULLET_SPEED
     def update(self):
+        """Advance by speed and kill self when off-screen."""
         self.pos += self.direction * self.speed
         self.rect.center = self.pos
         if not (0 < self.rect.centerx < SCREEN_WIDTH and 0 < self.rect.centery < SCREEN_HEIGHT):
             self.kill()
 
 class FireRatePowerUp(pygame.sprite.Sprite):
+    """A pickup that boosts fire rate and spread, and speeds enemies up."""
     def __init__(self, center_pos):
+        """Build the power-up icon and glow image at center_pos and start its lifespan timer."""
         super().__init__()
         self.image_orig = pygame.Surface([POWERUP_ICON_RADIUS * 2, POWERUP_ICON_RADIUS * 2], pygame.SRCALPHA)
         pygame.draw.circle(self.image_orig, DARK_GREEN, (POWERUP_ICON_RADIUS, POWERUP_ICON_RADIUS), POWERUP_ICON_RADIUS)
@@ -505,6 +540,7 @@ class FireRatePowerUp(pygame.sprite.Sprite):
         self.last_blink_toggle_ms = pygame.time.get_ticks()
 
     def update(self):
+        """Animate the glow, blink near end of life, and despawn when expired."""
         current_time_ms = pygame.time.get_ticks()
         elapsed_ms = current_time_ms - self.spawn_time_ms
 
@@ -556,7 +592,9 @@ class FireRatePowerUp(pygame.sprite.Sprite):
 
 
 class Explosion(pygame.sprite.Sprite):
+    """A short expanding-circle animation played on enemy death."""
     def __init__(self, center_coords):
+        """Initialise the explosion animation centred at center_coords."""
         super().__init__()
         self.center = center_coords
         self.current_frame_index = 0
@@ -565,6 +603,7 @@ class Explosion(pygame.sprite.Sprite):
         self.rect = self.image.get_rect(center=self.center)
         self.game_frame_tick_counter = 0
     def update(self):
+        """Advance the expanding-circle animation one frame and kill self when finished."""
         self.game_frame_tick_counter +=1
         if self.game_frame_tick_counter >= self.animation_speed_delay:
             self.current_frame_index += 1
@@ -581,7 +620,9 @@ class Explosion(pygame.sprite.Sprite):
         self.rect = self.image.get_rect(center=self.center)
 
 class PermanentSplatterMark(pygame.sprite.Sprite):
+    """A persistent blood splatter that fades only on water."""
     def __init__(self, pos, size, color, biome_type): # Added biome_type
+        """Create a splatter of given size and colour whose lifespan depends on biome."""
         super().__init__()
         self.image = pygame.Surface([size * 2, size * 2], pygame.SRCALPHA)
         pygame.draw.circle(self.image, color, (size, size), size)
@@ -601,7 +642,9 @@ class PermanentSplatterMark(pygame.sprite.Sprite):
 
 
 class DustParticle(pygame.sprite.Sprite):
+    """A transient dust puff kicked up on sand."""
     def __init__(self, pos):
+        """Create a dust puff at pos with a random upward velocity and lifespan."""
         super().__init__()
         self.pos = pygame.math.Vector2(pos)
         self.vel = pygame.math.Vector2(random.uniform(-0.5, 0.5), random.uniform(-0.5, -0.1)) * DUST_PARTICLE_SPEED_MAX
@@ -612,6 +655,7 @@ class DustParticle(pygame.sprite.Sprite):
         self.image.fill(SAND_DUST_COLOR) 
         self.rect = self.image.get_rect(center=self.pos)
     def update(self):
+        """Drift, fade out, and kill self when the lifespan ends."""
         self.pos += self.vel
         self.rect.center = self.pos
         elapsed_ms = pygame.time.get_ticks() - self.spawn_time_ms
@@ -621,7 +665,9 @@ class DustParticle(pygame.sprite.Sprite):
             self.image.set_alpha(int(alpha))
 
 class RippleParticle(pygame.sprite.Sprite):
+    """A transient expanding ripple drawn on water."""
     def __init__(self, center_pos):
+        """Create an expanding ripple centred at center_pos."""
         super().__init__()
         self.center_pos = pygame.math.Vector2(center_pos)
         self.current_radius = 1
@@ -633,6 +679,7 @@ class RippleParticle(pygame.sprite.Sprite):
         self.image = pygame.Surface((self.max_radius * 2, self.max_radius * 2), pygame.SRCALPHA)
         self.rect = self.image.get_rect(center=self.center_pos)
     def update(self):
+        """Expand the ripple, fade it, and kill self at max radius or lifespan."""
         elapsed_ms = pygame.time.get_ticks() - self.spawn_time_ms
         if elapsed_ms > self.lifespan_ms or self.current_radius >= self.max_radius: self.kill(); return
         self.current_radius += self.expand_speed * (FPS * dt) 
