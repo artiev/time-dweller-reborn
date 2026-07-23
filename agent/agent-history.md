@@ -623,3 +623,64 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   loads music (real `main()` loop exercises all entities); `pre-commit run`
   on staged files passes. Pure file-move (no logic/signature change) so the
   throwaway gameplay sim from commit 9 wasn't re-run.
+
+## Commit 11a — World takes full ownership of the eight sprite groups + per-round stats; `reset_round` is the single reset path
+
+- **What:** Expanded `World` from the three mirrored fields (commits 7-9) to full
+  ownership of all eight sprite groups (`enemies`/`bullets`/`powerups`/
+  `explosions`/`permanent_splatters` joined the already-mirrored `all_sprites`/
+  `dust_particles`/`ripple_particles`) and moved the ten per-round gameplay
+  stats/spawn timers out of `main()` locals (`score`, `game_frame_counter`,
+  `enemy_spawn_timer_frames`, `current_enemy_spawn_interval_frames`,
+  `next_powerup_spawn_time_ms`, `enemies_killed_session`,
+  `powerups_collected_session`, `total_active_play_time_ms`,
+  `current_segment_start_time_ms`, plus `enemy_speed_factor` which was already
+  here). Added `World.reset_round(current_time_ms)`: empties all eight groups,
+  zeroes the stats, regens the map, reseeds powerup-spawn timing, and resets
+  `enemy_speed_factor` — the single round-start reset path that dedupes the two
+  identical reset blocks that were in `main()`'s STATE_GET_NAME branch (the
+  `input_active` and non-`input_active` RETURN paths). `main()` now reads and
+  writes all of these off `world.*` (17 identifiers prefixed `world.`) with no
+  group locals and no mirror; the caller does `player.reset();
+  world.all_sprites.add(player)` after `reset_round` (the player stays a
+  `main()` local so `World` needs no back-reference to it).
+- **Why:** This is the group-ownership consolidation the plan flagged as a
+  hazard: with `World` owning every group, `reset_round` is the only place that
+  empties them, killing the risk of two reset paths drifting. It also sets up
+  commit 11b (the FSM), where every state transition's round-reset routes
+  through `reset_round` + the target state's `on_enter`, and commit 12
+  (`engine.GameLoop`), which moves the clock/dt/event pump off `main()`. The
+  UI locals (`current_player_name`, `input_active`, `selected_menu_option_idx`,
+  `current_options_list`, the two-frame menu rect cache,
+  `menu_background_map_data`) deliberately stay as `main()` locals here — they
+  move into the per-state FSM objects at 11b.
+- **Gotcha — the throwaway sim inspected the wrong `World` instance:** the
+  commit-9 discipline requires a headless gameplay sim to prove the PLAYING
+  loop runs through `world.*` without exception (the smoke boot only reaches
+  the menu and the entity tests use their own `groups` fixture, so neither gate
+  exercises `Player.update`/`Enemy.update` spawning into `world.all_sprites`
+  during real gameplay). The first sim built its own `dweller._world = World()`
+  and inspected it post-run — but `main()` constructs its OWN `world = World()`
+  (a separate instance), so the sim read an empty world (`game_frame_counter`
+  0, `player_in_all_sprites` False) and falsely concluded PLAYING never ran.
+  `reset_round_calls=1` was the tell that the transition HAD fired on main's
+  world. Fixed by wrapping `World.__init__` to stash the most-recently-constructed
+  instance (main's) and inspecting that: `game_frame_counter=302`,
+  `enemies_spawned=2`, `player_in_all_sprites=True`, `reset_round_calls=1`,
+  no crash for 305 frames — the spawn/shoot/bullet-update/collision draw path
+  through `world.*` is exercised.
+- **Gotcha — regex `world.`-prefix false matches in `main()`:** the migration
+  prefixed 17 bare identifiers with `world.`. A negative-lookbehind
+  `(?<!world\.)` guard didn't cover string literals, so `score` inside the
+  leaderboard dict key `entry['score']` and four comments were falsely
+  rewritten to `world.score`. Found 5 false matches total; fixed with
+  exact-match replacements, then grepped to confirm no bare migrated
+  identifiers, no double-prefix `world.world.`, and no remaining false matches.
+- **Gotcha — sim `key.get_pressed` needed a `defaultdict`:** `main()` indexes
+  `keys[pygame.K_w]` etc.; a plain dict stub raised `KeyError` on keys not in
+  it. Used `defaultdict(int, {K_s: 1})` so unmapped keys read 0.
+- **Verified:** `ruff check .` clean; `yapf --diff --recursive src/time_dweller`
+  clean; `mypy src/time_dweller` clean (16 files, `world` strict-clean);
+  `pytest` 31 passed; headless `python dweller.py` boots to menu and loads
+  music; throwaway gameplay sim reaches PLAYING (302 frames, enemies spawn,
+  no crash) then deleted. `pre-commit run` on staged files passes.

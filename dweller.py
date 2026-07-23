@@ -1,6 +1,6 @@
 """Time Dweller -- a tiny retro arcade shooter (pygame).
 
-A player runs and guns against enemies that only move when the player
+A player runs and guns against world.enemies that only move when the player
 moves. This single module holds the constants, helpers, entity classes,
 and the main loop. Run with `python dweller.py`.
 """
@@ -92,42 +92,18 @@ def main():
   menu_background_map_data = generate_map_data()
   world.map_data = generate_map_data()
 
-  all_sprites = pygame.sprite.Group()
-  enemies = pygame.sprite.Group()
-  bullets = pygame.sprite.Group()
-  powerups = pygame.sprite.Group()
-  explosions = pygame.sprite.Group()
-  permanent_splatters = pygame.sprite.Group()
-  dust_particles = pygame.sprite.Group()
-  ripple_particles = pygame.sprite.Group()
-  # The three groups that Player/Enemy update spawn particles into are mirrored
-  # onto the World so entities (which hold a `world` ref) add to the same groups
-  # main() draws. The other five stay as main() locals until main() thins.
-  world.all_sprites = all_sprites
-  world.dust_particles = dust_particles
-  world.ripple_particles = ripple_particles
-
+  # The eight sprite groups and per-round gameplay stats live on the World
+  # (full ownership since commit 11a); main() reads/writes them off `world.*`.
+  # The round-start reset is the single `world.reset_round(current_time_ms)`
+  # path (the two identical reset blocks that were here are gone).
   player = Player(world)
 
-  # Gameplay Statistics (reset per round)
-  enemies_killed_session = 0
-  powerups_collected_session = 0
-  total_active_play_time_ms = 0 
-  current_segment_start_time_ms = 0 
-  world.enemy_speed_factor = 1.0  # Round factor for enemy speed increase
-
-  score = 0
-  game_frame_counter = 0
-  enemy_spawn_timer_frames = 0.0
-  current_enemy_spawn_interval_frames = float(INITIAL_ENEMY_SPAWN_INTERVAL_FRAMES)
-  next_powerup_spawn_time_ms = 0
-
-  # Menu Variables
+  # Menu Variables (UI locals; move into the FSM State objects at commit 11b).
   main_menu_options = ["Start New Game", "Exit"]
   pause_menu_options = ["Resume", "Main Menu"]
   game_over_menu_options = ["Main Menu"]
   selected_menu_option_idx = 0
-  rects_drawn_this_frame_menu = {} 
+  rects_drawn_this_frame_menu = {}
 
 
   # --- Music ---
@@ -185,16 +161,9 @@ def main():
               if current_player_name.strip() == "": current_player_name = "Player"
               save_last_player_name(current_player_name)
               game_state = STATE_PLAYING
-              all_sprites.empty(); enemies.empty(); bullets.empty(); powerups.empty(); explosions.empty(); permanent_splatters.empty(); dust_particles.empty(); ripple_particles.empty()
-              player.reset(); all_sprites.add(player)
-              score = 0; game_frame_counter = 0; enemy_spawn_timer_frames = 0.0
-              enemies_killed_session = 0; powerups_collected_session = 0 
-              total_active_play_time_ms = 0 
-              current_segment_start_time_ms = current_time_ms 
-              world.enemy_speed_factor = 1.0 
-              current_enemy_spawn_interval_frames = float(INITIAL_ENEMY_SPAWN_INTERVAL_FRAMES)
-              world.map_data = generate_map_data()
-              next_powerup_spawn_time_ms = current_time_ms + random.randint(POWERUP_SPAWN_MIN_INTERVAL_MS, POWERUP_SPAWN_MAX_INTERVAL_MS)
+              world.reset_round(current_time_ms)
+              player.reset()
+              world.all_sprites.add(player)
             elif event.key == pygame.K_BACKSPACE: current_player_name = current_player_name[:-1]
             else:
               if len(current_player_name) < 15: current_player_name += event.unicode
@@ -202,16 +171,9 @@ def main():
             if current_player_name.strip() == "": current_player_name = "Player"
             save_last_player_name(current_player_name)
             game_state = STATE_PLAYING
-            all_sprites.empty(); enemies.empty(); bullets.empty(); powerups.empty(); explosions.empty(); permanent_splatters.empty(); dust_particles.empty(); ripple_particles.empty()
-            player.reset(); all_sprites.add(player)
-            score = 0; game_frame_counter = 0; enemy_spawn_timer_frames = 0.0
-            enemies_killed_session = 0; powerups_collected_session = 0
-            total_active_play_time_ms = 0
-            current_segment_start_time_ms = current_time_ms
-            world.enemy_speed_factor = 1.0 
-            current_enemy_spawn_interval_frames = float(INITIAL_ENEMY_SPAWN_INTERVAL_FRAMES)
-            world.map_data = generate_map_data()
-            next_powerup_spawn_time_ms = current_time_ms + random.randint(POWERUP_SPAWN_MIN_INTERVAL_MS, POWERUP_SPAWN_MAX_INTERVAL_MS)
+            world.reset_round(current_time_ms)
+            player.reset()
+            world.all_sprites.add(player)
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
           input_box_rect_get_name = pygame.Rect(SCREEN_WIDTH // 2 - 150, SCREEN_HEIGHT // 2 - 25, 300, 50)
           if input_box_rect_get_name.collidepoint(mouse_pos): input_active = True
@@ -221,15 +183,15 @@ def main():
         if event.type == pygame.KEYDOWN:
           if event.key == pygame.K_ESCAPE:
             game_state = STATE_PAUSED
-            segment_duration = current_time_ms - current_segment_start_time_ms
-            total_active_play_time_ms += segment_duration
+            segment_duration = current_time_ms - world.current_segment_start_time_ms
+            world.total_active_play_time_ms += segment_duration
             selected_menu_option_idx = 0 
 
       elif game_state == STATE_PAUSED:
         if event.type == pygame.KEYDOWN:
           if event.key == pygame.K_ESCAPE: 
             game_state = STATE_PLAYING
-            current_segment_start_time_ms = current_time_ms 
+            world.current_segment_start_time_ms = current_time_ms 
           elif event.key == pygame.K_UP or event.key == pygame.K_w:
             selected_menu_option_idx = (selected_menu_option_idx - 1) % len(pause_menu_options)
           elif event.key == pygame.K_DOWN or event.key == pygame.K_s:
@@ -237,7 +199,7 @@ def main():
           elif event.key == pygame.K_RETURN or event.key == pygame.K_SPACE:
             if pause_menu_options[selected_menu_option_idx] == "Resume":
               game_state = STATE_PLAYING
-              current_segment_start_time_ms = current_time_ms 
+              world.current_segment_start_time_ms = current_time_ms 
             elif pause_menu_options[selected_menu_option_idx] == "Main Menu":
               game_state = STATE_MENU; menu_background_map_data = generate_map_data(); selected_menu_option_idx = 0
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -246,7 +208,7 @@ def main():
               selected_menu_option_idx = i
               if option_text == "Resume":
                 game_state = STATE_PLAYING
-                current_segment_start_time_ms = current_time_ms
+                world.current_segment_start_time_ms = current_time_ms
               elif option_text == "Main Menu":
                 game_state = STATE_MENU; menu_background_map_data = generate_map_data(); selected_menu_option_idx = 0
               break
@@ -298,7 +260,7 @@ def main():
       draw_text(screen, "Press Enter to Start", 30, SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 50, GRAY, center_aligned=True)
 
     elif game_state == STATE_PLAYING:
-      game_frame_counter += 1
+      world.game_frame_counter += 1
       player_moved_this_frame = False
       keys = pygame.key.get_pressed()
       player_dx, player_dy = 0,0
@@ -309,53 +271,53 @@ def main():
 
       if player.update(player_dx, player_dy): player_moved_this_frame = True
       if player_moved_this_frame and player.current_health > 0:
-        player.attempt_shoot(game_frame_counter, mouse_pos, all_sprites, bullets)
+        player.attempt_shoot(world.game_frame_counter, mouse_pos, world.all_sprites, world.bullets)
 
-      current_enemy_spawn_interval_frames *= (1.0 - (ENEMY_SPAWN_RATE_INCREASE_PER_SECOND * dt))
-      current_enemy_spawn_interval_frames = max(current_enemy_spawn_interval_frames, FPS / 10)
-      enemy_spawn_timer_frames += FPS * dt 
-      if enemy_spawn_timer_frames >= current_enemy_spawn_interval_frames and len(enemies) < MAX_ENEMIES:
-        new_enemy = Enemy(world); all_sprites.add(new_enemy); enemies.add(new_enemy)
-        enemy_spawn_timer_frames = 0.0
+      world.current_enemy_spawn_interval_frames *= (1.0 - (ENEMY_SPAWN_RATE_INCREASE_PER_SECOND * dt))
+      world.current_enemy_spawn_interval_frames = max(world.current_enemy_spawn_interval_frames, FPS / 10)
+      world.enemy_spawn_timer_frames += FPS * dt 
+      if world.enemy_spawn_timer_frames >= world.current_enemy_spawn_interval_frames and len(world.enemies) < MAX_ENEMIES:
+        new_enemy = Enemy(world); world.all_sprites.add(new_enemy); world.enemies.add(new_enemy)
+        world.enemy_spawn_timer_frames = 0.0
 
-      if current_time_ms >= next_powerup_spawn_time_ms:
-        if not any(isinstance(s, FireRatePowerUp) for s in powerups):
+      if current_time_ms >= world.next_powerup_spawn_time_ms:
+        if not any(isinstance(s, FireRatePowerUp) for s in world.powerups):
           pu_x = random.randint(POWERUP_ICON_RADIUS, SCREEN_WIDTH - POWERUP_ICON_RADIUS)
           pu_y = random.randint(POWERUP_ICON_RADIUS, SCREEN_HEIGHT - POWERUP_ICON_RADIUS)
           new_powerup = FireRatePowerUp(world, (pu_x, pu_y))
-          all_sprites.add(new_powerup); powerups.add(new_powerup)
-        next_powerup_spawn_time_ms = current_time_ms + random.randint(POWERUP_SPAWN_MIN_INTERVAL_MS, POWERUP_SPAWN_MAX_INTERVAL_MS)
+          world.all_sprites.add(new_powerup); world.powerups.add(new_powerup)
+        world.next_powerup_spawn_time_ms = current_time_ms + random.randint(POWERUP_SPAWN_MIN_INTERVAL_MS, POWERUP_SPAWN_MAX_INTERVAL_MS)
 
-      bullets.update(); powerups.update(); explosions.update(); dust_particles.update(); ripple_particles.update(); permanent_splatters.update() # Added permanent_splatters update
+      world.bullets.update(); world.powerups.update(); world.explosions.update(); world.dust_particles.update(); world.ripple_particles.update(); world.permanent_splatters.update() # Added permanent_splatters update
       if player_moved_this_frame:
-        for enemy_obj in enemies: enemy_obj.update(player.pos)
+        for enemy_obj in world.enemies: enemy_obj.update(player.pos)
 
-      collected_powerups = pygame.sprite.spritecollide(player, powerups, True, pygame.sprite.collide_circle)
+      collected_powerups = pygame.sprite.spritecollide(player, world.powerups, True, pygame.sprite.collide_circle)
       for p_up in collected_powerups: 
         p_up.apply_effect(player)
-        powerups_collected_session +=1
+        world.powerups_collected_session +=1
 
-      for bullet_obj in list(bullets):
-        hit_enemies_list = pygame.sprite.spritecollide(bullet_obj, enemies, False, pygame.sprite.collide_circle)
+      for bullet_obj in list(world.bullets):
+        hit_enemies_list = pygame.sprite.spritecollide(bullet_obj, world.enemies, False, pygame.sprite.collide_circle)
         if hit_enemies_list:
           enemy_hit = hit_enemies_list[0]
           if enemy_hit.alive():
-            if enemy_hit.take_damage(1, all_sprites, explosions, permanent_splatters, bullet_obj.direction):
-              score += 10
-              enemies_killed_session +=1
+            if enemy_hit.take_damage(1, world.all_sprites, world.explosions, world.permanent_splatters, bullet_obj.direction):
+              world.score += 10
+              world.enemies_killed_session +=1
             bullet_obj.kill()
 
       if player.current_health > 0:
-        collided_enemies_with_player = pygame.sprite.spritecollide(player, enemies, False, pygame.sprite.collide_circle)
+        collided_enemies_with_player = pygame.sprite.spritecollide(player, world.enemies, False, pygame.sprite.collide_circle)
         for enemy_collided in collided_enemies_with_player:
           player.take_damage(1)
           if enemy_collided.alive():
-            if enemy_collided.take_damage(enemy_collided.max_health + 1, all_sprites, explosions, permanent_splatters, None):
-              enemies_killed_session +=1 
+            if enemy_collided.take_damage(enemy_collided.max_health + 1, world.all_sprites, world.explosions, world.permanent_splatters, None):
+              world.enemies_killed_session +=1 
           if player.current_health <= 0:
-            segment_duration = current_time_ms - current_segment_start_time_ms
-            total_active_play_time_ms += segment_duration
-            leaderboard = add_score_to_leaderboard(current_player_name, score, leaderboard)
+            segment_duration = current_time_ms - world.current_segment_start_time_ms
+            world.total_active_play_time_ms += segment_duration
+            leaderboard = add_score_to_leaderboard(current_player_name, world.score, leaderboard)
             save_leaderboard(leaderboard)
             game_state = STATE_GAME_OVER
             selected_menu_option_idx = 0 
@@ -363,15 +325,15 @@ def main():
 
       screen.fill(BLACK)
       draw_map_on_surface(screen, world.map_data)
-      all_sprites.draw(screen) 
+      world.all_sprites.draw(screen) 
       if player.current_health > 0: 
         player.draw_bullet_spread_lines(screen, mouse_pos)
       player.draw_player_health_bar(screen)
-      for enemy_obj in enemies: 
+      for enemy_obj in world.enemies: 
         if enemy_obj.alive(): enemy_obj.draw_health_bar(screen)
 
-      draw_text(screen, f"Score: {score}", 30, SCREEN_WIDTH - 120, 10, WHITE, rect_background=(0,0,0,100))
-      spawns_per_second = FPS / current_enemy_spawn_interval_frames
+      draw_text(screen, f"Score: {world.score}", 30, SCREEN_WIDTH - 120, 10, WHITE, rect_background=(0,0,0,100))
+      spawns_per_second = FPS / world.current_enemy_spawn_interval_frames
       draw_text(screen, f"Spawn: {spawns_per_second:.1f}/s", 20, 10, SCREEN_HEIGHT - 50, WHITE, rect_background=BLACK)
       player_fire_rate_text = f"Fire Rate: {FPS/player.fire_interval_frames:.1f}/s (Spread: {player.current_bullet_spread_degrees:.0f}°)"
       draw_text(screen, player_fire_rate_text, 20, 10, SCREEN_HEIGHT - 25, WHITE, rect_background=BLACK)
@@ -383,18 +345,18 @@ def main():
       title_text = "Game Paused" if game_state == STATE_PAUSED else "Game Over"
       current_options_list = pause_menu_options if game_state == STATE_PAUSED else game_over_menu_options
       draw_text(screen, title_text, 72, SCREEN_WIDTH // 2, SCREEN_HEIGHT * 0.2, RED if game_state == STATE_GAME_OVER else YELLOW, center_aligned=True)
-      display_time_ms = total_active_play_time_ms
+      display_time_ms = world.total_active_play_time_ms
       time_played_seconds = display_time_ms / 1000.0
       stats_y_start = SCREEN_HEIGHT * 0.35
       stats_font_size = 28
       draw_text(screen, f"Time Played: {time_played_seconds:.1f}s", stats_font_size, SCREEN_WIDTH // 2, stats_y_start, WHITE, center_aligned=True)
-      draw_text(screen, f"Enemies Killed: {enemies_killed_session}", stats_font_size, SCREEN_WIDTH // 2, stats_y_start + 35, WHITE, center_aligned=True)
-      draw_text(screen, f"Boosts Picked Up: {powerups_collected_session}", stats_font_size, SCREEN_WIDTH // 2, stats_y_start + 70, WHITE, center_aligned=True)
+      draw_text(screen, f"Enemies Killed: {world.enemies_killed_session}", stats_font_size, SCREEN_WIDTH // 2, stats_y_start + 35, WHITE, center_aligned=True)
+      draw_text(screen, f"Boosts Picked Up: {world.powerups_collected_session}", stats_font_size, SCREEN_WIDTH // 2, stats_y_start + 70, WHITE, center_aligned=True)
       # Display current score in Pause Menu, and Final Score in Game Over
       score_label = "Current Score: " if game_state == STATE_PAUSED else "Final Score: "
       score_y_offset = 105 # Shared y-offset for score line
       score_font_size_mod = 0 if game_state == STATE_PAUSED else 4 # Slightly larger for final score
-      draw_text(screen, f"{score_label}{score}", stats_font_size + score_font_size_mod, SCREEN_WIDTH // 2, stats_y_start + score_y_offset, YELLOW, center_aligned=True)
+      draw_text(screen, f"{score_label}{world.score}", stats_font_size + score_font_size_mod, SCREEN_WIDTH // 2, stats_y_start + score_y_offset, YELLOW, center_aligned=True)
 
       menu_y_start_pos = SCREEN_HEIGHT * 0.65
       menu_items_x_pos = SCREEN_WIDTH // 2 
