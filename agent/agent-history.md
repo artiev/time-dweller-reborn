@@ -881,3 +881,57 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   a manual headless ``python -m time_dweller`` from the repo root (where
   ``config.toml`` is present and loaded) boots clean with no stderr.
   ``pre-commit run`` on staged files passes.
+
+## Commit 14 — `AssetRegistry` + music decoupling; assets move into the package
+
+- **What:** Added :class:`time_dweller.assets.AssetRegistry` (in the package
+  ``__init__``) that resolves packaged assets to filesystem paths via
+  :mod:`importlib.resources` (``music_path`` -> path string for
+  ``pygame.mixer.music.load``; ``load_text`` -> UTF-8; ``register_sprite``/
+  ``register_sound`` stubbed for the future asset set). Moved
+  ``your_8bit_music.ogg`` -> ``src/time_dweller/assets/music/`` and
+  ``music_credittxt`` -> ``src/time_dweller/assets/text/`` (both were untracked
+  at the repo root; this commit adds them inside the package, with
+  ``__init__.py`` for the three new packages). ``main()`` now loads music
+  through the registry (``assets.music_path(MUSIC_FILE)``) instead of
+  ``os.path.exists`` + a cwd-relative path. Moved ``pygame.mixer.music.play(
+  -1)`` out of ``MenuState.draw`` into ``MenuState.on_enter``, **keeping the
+  ``if not pygame.mixer.music.get_busy()`` guard** so returning to menu does
+  not restart the track; the ``try/except pygame.error`` now also covers the
+  no-track-loaded case (the old ``os.path.exists`` pre-check is gone).
+- **Why:** Decouples assets from the cwd (the game ships its music inside the
+  wheel and finds it via ``importlib.resources``, so it runs the same from any
+  cwd -- the smoke boot from ``tmp_path`` now actually loads the track instead
+  of running silent). Moving the play to ``on_enter`` runs it once on entry
+  instead of every frame, with no behaviour change for the restart guard.
+- **Gotcha — the registry lives in the package ``__init__``, not a sibling
+  ``assets.py``:** the plan sketched an ``assets.py`` module alongside an
+  ``assets/`` package, but Python resolves ``time_dweller.assets`` to the
+  package directory and would shadow a sibling ``assets.py`` (making
+  ``from time_dweller.assets import AssetRegistry`` unimportable). Putting the
+  registry in ``assets/__init__.py`` keeps that import surface and lets the
+  ``music``/``text`` sub-packages coexist. (Deviation from the plan's layout;
+  flagged here, agent-architecture.md reconciled at commit 16.)
+- **Gotcha — no hatchling ``force-include`` needed:** the assets live *inside*
+  ``src/time_dweller/assets/``, which is under the declared
+  ``packages = ["src/time_dweller"]``, so hatchling ships them automatically.
+  A built wheel contains ``time_dweller/assets/music/your_8bit_music.ogg``
+  (1.8 MB) and ``time_dweller/assets/text/music_credittxt``. ``force-include``
+  would only be needed for assets outside the package tree (plan's wording
+  assumed that); skipped here to avoid double-inclusion.
+- **Gotcha — ``state.py`` lost its last ``os``/``MUSIC_FILE`` uses:** the play
+  block was the only ``os.path.exists`` / ``MUSIC_FILE`` reference in
+  ``state.py``, so both ``import os`` and the ``MUSIC_FILE`` import were
+  removed (ruff F401). ``main()`` likewise dropped ``import os`` (music is now
+  resolved via the registry, not ``os.path.exists``).
+- **Gotcha — on_enter music play under an uninitialised mixer is harmless:**
+  the unit tests initialise ``pygame`` + display but not the mixer, so
+  ``MenuState.on_enter``'s ``music.play(-1)`` raises ``pygame.error`` and is
+  caught + logged (non-fatal); the state-transition tests still pass.
+- **Verified:** ``ruff``/``yapf``/``mypy`` clean (22 files); ``pytest`` 43
+  passed; editable reinstall picked up the new ``time_dweller.assets``
+  subpackage; a built wheel ships the ``.ogg`` + credits; a headless
+  ``python -m time_dweller`` boots and logs ``audio · Loaded music
+  'your_8bit_music.ogg'.`` (no traceback); ``AssetRegistry`` resolves the
+  music path and the credits text (325 bytes) and returns ``None`` for a
+  missing key. ``pre-commit run`` on staged files passes.

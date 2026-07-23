@@ -28,7 +28,6 @@ locals -- ``current_player_name``, ``input_active``, ``selected_menu_option_idx`
 
 from __future__ import annotations
 
-import os
 import random
 from dataclasses import dataclass
 from typing import ClassVar, cast
@@ -46,7 +45,6 @@ from time_dweller.config import (
   MENU_ITEM_FONT_SIZE,
   MENU_ITEM_SPACING,
   MENU_TEXT_COLOR,
-  MUSIC_FILE,
   POWERUP_ICON_RADIUS,
   POWERUP_SPAWN_MAX_INTERVAL_MS,
   POWERUP_SPAWN_MIN_INTERVAL_MS,
@@ -141,9 +139,22 @@ class MenuState(State):
     self.menu_background_map_data = generate_map_data()
 
   def on_enter(self, current_time_ms: int) -> None:
-    """Regenerate the menu background map and reset the selection (initial entry and returns)."""
+    """Regenerate the menu background map, reset the selection, and start the
+    music if it is not already playing.
+
+    The ``get_busy()`` guard means returning to the menu (e.g. from pause or
+    game-over) does not restart the track -- the regression to avoid. The play
+    was in ``draw`` pre-refactor; commit 14 moved it here so it runs once on
+    entry instead of every frame. If no track was loaded at startup (music file
+    absent), ``play`` raises and the error is logged, leaving the game silent.
+    """
     self.selected_idx = 0
     self.menu_background_map_data = generate_map_data()
+    if not pygame.mixer.music.get_busy():
+      try:
+        pygame.mixer.music.play(-1)
+      except pygame.error as e:
+        _log_audio.error(f"Could not play music: {e}")
 
   def _select_option(self, option_text: str) -> State | None:
     """Start a new game (-> get-name) or quit, based on the chosen option."""
@@ -184,13 +195,6 @@ class MenuState(State):
               YELLOW,
               center_aligned=True,
               rect_background=(0, 0, 0, 180))
-    # Music: play only if not already playing (so returning to menu doesn't
-    # restart the track). Decoupled into MenuState.on_enter at commit 14.
-    if not pygame.mixer.music.get_busy() and os.path.exists(MUSIC_FILE):
-      try:
-        pygame.mixer.music.play(-1)
-      except pygame.error as e:
-        _log_audio.error(f"Could not play music: {e}")
     menu_y_start_pos = int(SCREEN_HEIGHT * 0.35)
     for i, option_text_str in enumerate(self.main_menu_options):
       is_keyboard_selected = (i == self.selected_idx)

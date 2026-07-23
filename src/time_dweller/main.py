@@ -9,11 +9,11 @@ the console-script and ``python -m time_dweller`` entry point; the legacy
 
 from __future__ import annotations
 
-import os
 import sys
 
 import pygame
 
+from time_dweller.assets import AssetRegistry
 from time_dweller.config import (
   CONFIG_FILE,
   GAME_TITLE,
@@ -61,16 +61,20 @@ def main() -> None:
                    leaderboard=load_leaderboard(),
                    player_name=load_last_player_name())
 
-  # Music: load once at startup; MenuState.draw starts playback (with a
-  # get_busy() guard so returning to menu doesn't restart the track).
-  try:
-    if os.path.exists(MUSIC_FILE):
-      pygame.mixer.music.load(MUSIC_FILE)
+  # Music: load once at startup via the asset registry (importlib.resources),
+  # so the track ships inside the package instead of being read off the cwd.
+  # MenuState.on_enter starts playback (with a get_busy() guard so returning to
+  # menu doesn't restart the track). MUSIC_FILE is the in-package filename.
+  assets = AssetRegistry()
+  music_path = assets.music_path(MUSIC_FILE)
+  if music_path is not None:
+    try:
+      pygame.mixer.music.load(music_path)
       _log_audio.info(f"Loaded music '{MUSIC_FILE}'.")
-    else:
-      _log_audio.warning(f"Music '{MUSIC_FILE}' not found; running silent.")
-  except pygame.error as e:
-    _log_audio.error(f"Could not load music: {e}")
+    except pygame.error as e:
+      _log_audio.error(f"Could not load music: {e}")
+  else:
+    _log_audio.warning(f"Music '{MUSIC_FILE}' not found; running silent.")
 
   GameLoop(ctx, screen, clock, MenuState(ctx)).run()
 
