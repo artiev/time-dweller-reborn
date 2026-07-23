@@ -42,20 +42,14 @@ packages = ["src/time_dweller"]
 # --- ruff: lint only -------------------------------------------------------
 # ruff's formatter forces 4-space and can't do the 2-space house style, so
 # yapf is the formatter (below) and ruff is lint-only. ruff's E/W rules do not
-# enforce indent width, so 2-space lints clean.
+# enforce indent width, so 2-space lints clean. Post-cutover (commit 15) the
+# whole repo lints: dweller.py is gone and tests/ are clean.
 [tool.ruff]
 line-length = 99
-# dweller.py (deleted at the cutover) and tests/ (rewritten at the cutover) are
-# excluded from the lint gate until commit 15 lands the clean replacements.
-extend-exclude = ["dweller.py", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "PIE", "RUF"]
 ignore = ["E501"]  # line length is enforced by yapf, not ruff lint; game math runs long
-
-[tool.ruff.lint.per-file-ignores]
-# dweller.py is the pre-refactor source; leave it alone until the cutover.
-"dweller.py" = ["E", "F", "W", "I", "UP", "B", "SIM", "PIE", "RUF"]
 
 # --- yapf: formatter, 2-space house style -----------------------------------
 # yapf is the formatter that respects the 2-space indent (ruff format cannot).
@@ -65,19 +59,15 @@ indent_width = 2
 continuation_indent_width = 2
 column_limit = 99
 
-# --- mypy: strict on the new package, lenient on the legacy file -----------
+# --- mypy: strict on the package; tests stay untyped ------------------------
 [tool.mypy]
 python_version = "3.12"
 strict = false
-exclude = ["dweller.py", "tests/"]
+exclude = ["tests/"]
 
 [[tool.mypy.overrides]]
 module = ["time_dweller.*"]
 strict = true
-
-[[tool.mypy.overrides]]
-module = ["dweller"]
-follow_imports = "skip"  # legacy untyped file; don't analyze when imported by the package
 
 [[tool.mypy.overrides]]
 module = ["pygame", "pygame.*", "pygame_ce", "pygame_ce.*"]

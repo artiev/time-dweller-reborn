@@ -1,17 +1,16 @@
-"""Headless smoke-boot test: runs dweller.py for real as a subprocess under
-SDL dummy drivers and confirms it initialises and ticks the main loop without
-crashing. dweller.py now guards its execution behind ``if __name__ ==
-"__main__": main()``, so importing it (as the unit tests do) won't start the
-game -- this test launches it as a script instead. We can't drive its event
-loop from outside (it only exits on a QUIT event), so we start it, give it
-time to boot and run frames, then assert it was still alive (i.e. it didn't
-crash on init) and produced no traceback on stderr. We started the process,
-so we terminate it for cleanup.
+"""Headless smoke-boot test: runs the game for real as a subprocess under SDL
+dummy drivers and confirms it initialises and ticks the main loop without
+crashing. Post-cutover (commit 15) the game is booted via ``python -m
+time_dweller`` (the same entry point the ``time-dweller`` console script and
+``main()`` use); the legacy ``dweller.py`` script is gone. We can't drive its
+event loop from outside (it only exits on a QUIT event), so we start it, give
+it time to boot and run frames, then assert it was still alive (i.e. it didn't
+crash on init) and produced no traceback on stderr. We started the process, so
+we terminate it for cleanup.
 """
 
 import os
 import subprocess
-import sys
 import time
 
 import pytest
@@ -21,14 +20,14 @@ VENV_PY = os.path.join(ROOT, ".venv", "bin", "python")
 
 
 @pytest.mark.smoke
-def test_dweller_boots_headless(tmp_path):
+def test_time_dweller_boots_headless(tmp_path):
   if not os.path.exists(VENV_PY):
     pytest.skip("project venv not found at .venv/bin/python")
   env = dict(os.environ)
   env["SDL_VIDEODRIVER"] = "dummy"
   env["SDL_AUDIODRIVER"] = "dummy"
   proc = subprocess.Popen(
-    [VENV_PY, os.path.join(ROOT, "dweller.py")],
+    [VENV_PY, "-m", "time_dweller"],
     cwd=str(tmp_path),
     env=env,
     stdout=subprocess.PIPE,
@@ -41,7 +40,7 @@ def test_dweller_boots_headless(tmp_path):
     if proc.poll() is not None:
       out, err = proc.communicate(timeout=5)
       pytest.fail(
-        f"dweller.py exited early (rc={proc.returncode}) instead of running.\n"
+        f"python -m time_dweller exited early (rc={proc.returncode}) instead of running.\n"
         f"stderr:\n{err}\nstdout:\n{out}"
       )
   finally:

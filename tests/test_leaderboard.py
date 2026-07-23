@@ -1,41 +1,41 @@
 """Tests for the leaderboard + last-player-name persistence helpers.
 
 These exercise the real ``load_*``/``save_*``/``add_score_to_leaderboard``
-functions from dweller.py (via the ``dweller`` fixture) against a temp cwd so
+functions from time_dweller (via the ``td`` fixture) against a temp cwd so
 the real repo state files are never touched.
 """
 
 import json
 
 
-def test_load_leaderboard_missing_file_returns_empty(dweller, isolated_cwd):
-  load = dweller.load_leaderboard
+def test_load_leaderboard_missing_file_returns_empty(td, isolated_cwd):
+  load = td.load_leaderboard
   assert load() == []
 
 
-def test_save_then_load_roundtrip(dweller, isolated_cwd):
-  load, save = dweller.load_leaderboard, dweller.save_leaderboard
+def test_save_then_load_roundtrip(td, isolated_cwd):
+  load, save = td.load_leaderboard, td.save_leaderboard
   data = [{"name": "ada", "score": 120}, {"name": "bob", "score": 90}]
   save(data)
   assert load() == data
 
 
-def test_save_writes_valid_json(dweller, isolated_cwd):
-  save = dweller.save_leaderboard
+def test_save_writes_valid_json(td, isolated_cwd):
+  save = td.save_leaderboard
   save([{"name": "ada", "score": 120}])
-  with open(dweller.LEADERBOARD_FILE) as f:
+  with open(td.LEADERBOARD_FILE) as f:
     assert json.load(f) == [{"name": "ada", "score": 120}]
 
 
-def test_load_leaderboard_tolerates_corrupt_file(dweller, isolated_cwd):
-  load = dweller.load_leaderboard
-  with open(dweller.LEADERBOARD_FILE, "w") as f:
+def test_load_leaderboard_tolerates_corrupt_file(td, isolated_cwd):
+  load = td.load_leaderboard
+  with open(td.LEADERBOARD_FILE, "w") as f:
     f.write("{not valid json")
   assert load() == []
 
 
-def test_add_score_sorts_descending(dweller):
-  add = dweller.add_score_to_leaderboard
+def test_add_score_sorts_descending(td):
+  add = td.add_score_to_leaderboard
   board = []
   add("a", 10, board)
   add("b", 50, board)
@@ -44,8 +44,8 @@ def test_add_score_sorts_descending(dweller):
   assert [e["name"] for e in board] == ["b", "c", "a"]
 
 
-def test_add_score_returns_top_5_slice(dweller):
-  add = dweller.add_score_to_leaderboard
+def test_add_score_returns_top_5_slice(td):
+  add = td.add_score_to_leaderboard
   board = []
   for i in range(8):
     top = add(f"p{i}", i * 10, board)
@@ -58,8 +58,8 @@ def test_add_score_returns_top_5_slice(dweller):
   assert [e["score"] for e in top] == [70, 60, 50, 40, 30]
 
 
-def test_add_score_drops_low_score_from_returned_top_5(dweller):
-  add = dweller.add_score_to_leaderboard
+def test_add_score_drops_low_score_from_returned_top_5(td):
+  add = td.add_score_to_leaderboard
   board = [{"name": "x", "score": 100}, {"name": "y", "score": 90},
            {"name": "z", "score": 80}, {"name": "w", "score": 70},
            {"name": "v", "score": 60}]
@@ -72,18 +72,18 @@ def test_add_score_drops_low_score_from_returned_top_5(dweller):
   assert board[0]["score"] == 100
 
 
-def test_load_last_player_name_missing_returns_empty(dweller, isolated_cwd):
-  assert dweller.load_last_player_name() == ""
+def test_load_last_player_name_missing_returns_empty(td, isolated_cwd):
+  assert td.load_last_player_name() == ""
 
 
-def test_save_then_load_last_player_name(dweller, isolated_cwd):
-  save, load = dweller.save_last_player_name, dweller.load_last_player_name
+def test_save_then_load_last_player_name(td, isolated_cwd):
+  save, load = td.save_last_player_name, td.load_last_player_name
   save("rocket")
   assert load() == "rocket"
 
 
-def test_save_last_player_name_writes_expected_shape(dweller, isolated_cwd):
-  save = dweller.save_last_player_name
+def test_save_last_player_name_writes_expected_shape(td, isolated_cwd):
+  save = td.save_last_player_name
   save("rocket")
-  with open(dweller.LAST_PLAYER_FILE) as f:
+  with open(td.LAST_PLAYER_FILE) as f:
     assert json.load(f) == {"last_name": "rocket"}

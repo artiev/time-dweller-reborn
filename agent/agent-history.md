@@ -935,3 +935,62 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   'your_8bit_music.ogg'.`` (no traceback); ``AssetRegistry`` resolves the
   music path and the credits text (325 bytes) and returns ``None`` for a
   missing key. ``pre-commit run`` on staged files passes.
+
+## Commit 15a — cutover: re-point the suite at `time_dweller`, delete `dweller.py`
+
+- **What:** The test suite + tooling now target the package directly; the
+  legacy facade is gone.
+  - ``time_dweller/__init__.py`` re-exports the public API (config constants
+    via ``import *``; ``World``/``Player``/``Enemy``/``Bullet``/entities;
+    rendering + persistence helpers; ``FSMContext`` + the five states +
+    ``State``; ``GameLoop``; ``Settings``/``Palette``/``CONFIG_FILE``; and
+    ``pygame`` so ``td.pygame`` works) with an explicit ``__all__`` so mypy's
+    ``no_implicit_reexport`` treats the class/function re-exports as public.
+  - ``tests/conftest.py``: ``import time_dweller as _td``; the session fixture
+    is renamed ``dweller`` -> ``td`` and returns the package, stashing the
+    runtime world on ``time_dweller._world`` (the same test seam the
+    pre-cutover suite used on the dweller module).
+  - The five logic test files were re-pointed ``dweller`` -> ``td`` (whole-
+    word) and their docstrings fixed to say ``time_dweller``; two pre-existing
+    dead locals the rename exposed (``Particle``, ``pg`` in ``test_entities``)
+    were removed.
+  - ``tests/test_smoke_boot.py`` repointed from ``python dweller.py`` to
+    ``python -m time_dweller`` (the console-script / ``__main__`` entry point).
+  - Deleted ``dweller.py``.
+  - ``pyproject.toml``: dropped ``dweller.py`` from ruff ``extend-exclude``
+    and mypy ``exclude`` and removed the ``dweller`` mypy override /
+    per-file-ignores (the file is gone); removed ``tests`` from ruff
+    ``extend-exclude`` so the whole repo lints. ``.pre-commit-config.yaml``:
+    dropped the ``dweller.py``/``tests`` exclusion from the whitespace hooks
+    (tests are first-class now; ``end-of-file-fixer`` auto-skips the binary
+    ``.ogg`` via ``identify``).
+- **Why:** The cutover the whole refactor built toward: the package is the
+  sole import surface, the facade is deleted, and the suite + lint/type gates
+  cover the whole tree uniformly. Split from 15b (new tests + coverage gate)
+  so each lands green and atomic.
+- **Gotcha — ``__all__`` + ``import *`` for the re-export under
+  ``no_implicit_reexport``:** the explicit class/function re-exports are listed
+  in ``__all__`` (mypy treats them as re-exported; ruff treats them as used,
+  no F401). The config constants come in via ``from time_dweller.config import
+  *`` and are reachable as ``time_dweller.SCREEN_WIDTH`` at runtime; they are
+  not in ``__all__``, which is fine because no mypy-checked module imports
+  constants from the top-level package (submodules import
+  ``time_dweller.config`` directly) and tests (which use ``td.SCREEN_WIDTH``,
+  attribute access) are mypy-excluded. An earlier ``as``-alias form
+  (``World as World``) worked but ruff's isort split each onto its own
+  ``from`` block; ``__all__`` + plain imports reads cleaner.
+- **Gotcha — ``conftest``'s ``import time_dweller`` is E402 by design:** it
+  follows the ``sys.path.insert`` that puts the repo root on the path, so it
+  carries ``# noqa: E402`` (pre-cutover this was hidden by the tests ruff
+  exclude).
+- **Gotcha — source docstrings still mention ``dweller.py``:** several module
+  docstrings (config/world/state/main) describe the facade in present tense
+  ("``dweller.py`` re-exports ... during the refactor"). Post-cutover those are
+  anachronistic; they are reconciled in commit 16's docs pass, not drive-by
+  here.
+- **Verified:** ``ruff check .`` (whole repo, tests included) clean;
+  ``yapf --diff --recursive src/time_dweller`` clean; ``mypy src/time_dweller``
+  clean (22 files); ``pytest`` 43 passed (incl. the smoke boot now via
+  ``python -m time_dweller``); no ``dweller`` references remain in
+  src/tests/pyproject/CI/pre-commit (only historical mentions in source
+  docstrings + agent docs). ``pre-commit run`` on staged files passes.
