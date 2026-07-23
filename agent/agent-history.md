@@ -775,3 +775,51 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   resume -> playing -> death -> game_over -> menu -> exit with no crash, fresh
   round started, death score saved, loop stops on Exit, pause time banked —
   then deleted. `pre-commit run` on staged files passes.
+
+## Commit 12 — extract `engine.py` (GameLoop) + `main.py`; `dweller.py` thins to a shim; console script lands
+
+- **What:** Extracted the per-frame mechanics out of ``dweller.main()`` into
+  ``src/time_dweller/engine.py`` :class:`GameLoop` -- it owns the clock tick,
+  dt, the event pump, and ``display.flip()``, and dispatches each frame to the
+  current :class:`time_dweller.state.State`. ``tick(events=None)`` processes
+  one frame; passing ``events`` injects them instead of reading
+  :func:`pygame.event.get` (the test/sim seam). ``run`` enters the initial
+  state then loops ``tick`` until ``ctx.running`` clears. The event-vs-logic
+  transition ordering from commit 11b is preserved: ``handle_event``
+  transitions apply before the frame's ``update``/``draw``; the ``update``
+  transition (player death) applies after ``draw``. ``src/time_dweller/main.py``
+  :func:`main` wires pygame init + the World/FSMContext/music + a ``GameLoop``
+  starting in ``MenuState`` -- the real entry point. ``__main__.py`` repointed
+  from the legacy ``dweller.main`` delegation to ``time_dweller.main:main``
+  (the sys.path/repo-root hack is gone). ``pyproject.toml`` gained
+  ``[project.scripts] time-dweller = "time_dweller.main:main"``. ``dweller.py``
+  thinned to a pure facade: its ``main()`` driver is gone (re-exported from
+  ``time_dweller.main``), ``GameLoop`` re-exported, and the now-dead
+  ``import os``/``random``/``sys`` dropped (``import pygame`` stays -- tests
+  read ``dweller.pygame``); the module docstring now says "thin facade".
+- **Why:** Separates the driver (clock/event pump) from the wiring (init +
+  construction) and from the per-state logic (commit 11b), so the loop is
+  independently drivable via the ``tick`` seam -- the foundation for the
+  headless integration sim and hypothesis tests at commit 15. The console
+  script and ``python -m time_dweller`` are now first-class entry points;
+  ``dweller.py`` is one step from deletion.
+- **Gotcha — editable reinstall needed for the console script:** adding
+  ``[project.scripts]`` only generates the ``time-dweller`` launcher at install
+  time, so ``pip install -e . --no-deps`` was re-run before verifying the
+  script boots.
+- **Gotcha — the sim drives ``tick(events=...)`` directly, not
+  ``pygame.event.get``:** the commit-11b sim monkeypatched ``pygame.event.get``;
+  the commit-12 sim instead builds a ``GameLoop`` and passes each frame's
+  events to ``tick``, proving the new seam works without that monkeypatch.
+  Same force-death trick (release the move key at frame 19 so the spawned
+  enemy isn't auto-shot before it collides with the stationary 1-HP player).
+- **Verified:** ``ruff check .`` clean; ``yapf --diff --recursive
+  src/time_dweller`` clean; ``mypy src/time_dweller`` clean (19 files,
+  ``engine``/``main`` strict-clean); ``pytest`` 36 passed (incl. the
+  subprocess smoke boot of ``dweller.py``); all three entry points boot
+  headless and load music -- ``python -m time_dweller``, the ``time-dweller``
+  console script, and ``python dweller.py``; throwaway ``GameLoop.tick``
+  sim drives menu -> get_name -> playing -> pause -> resume -> death ->
+  game_over -> menu -> exit with no crash, fresh round started, death score
+  saved, loop stops on Exit, time banked -- then deleted. ``pre-commit run``
+  on staged files passes.

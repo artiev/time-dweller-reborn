@@ -1,13 +1,13 @@
 """Time Dweller -- a tiny retro arcade shooter (pygame).
 
 A player runs and guns against world.enemies that only move when the player
-moves. This single module holds the constants, helpers, entity classes,
-and the main loop. Run with `python dweller.py`.
+moves. This module is now a thin facade: the game lives in the
+``time_dweller`` package (engine / state / entities / rendering / config), and
+this file just re-exports those names so the existing tests and ``python
+dweller.py`` keep working during the refactor. It is deleted at the cutover
+(commit 15). Run with `python dweller.py`, `python -m time_dweller`, or the
+`time-dweller` console script.
 """
-
-import os
-import random
-import sys
 
 import pygame
 
@@ -68,95 +68,18 @@ from time_dweller.entities import (  # noqa: F401  (facade re-export)
   # --- Game State FSM ---
 # The finite-state machine (State base + Menu/GetName/Playing/Paused/GameOver
 # and the FSMContext they share) lives in time_dweller.state; re-exported here
-# so dweller.py stays the import surface during the refactor (tests and main()
-# construct states off this module). main() is now a thin driver that owns the
-# clock/dt/event pump and dispatches to the current state (commit 11b).
+# so dweller.py stays the import surface during the refactor.
 from time_dweller.state import (  # noqa: F401  (facade re-export)
   FSMContext, GameOverState, GetNameState, MenuState, PausedState, PlayingState,
   State,
 )
-
-
-def main():
-  """Run the Time Dweller game: init, then drive the state FSM until it quits.
-
-  Owns the pygame init, the screen, the clock/dt, the event pump, and
-  ``display.flip()``; everything else (per-state event handling, update logic,
-  drawing, and the UI locals that were ``main()`` locals) lives on the
-  :mod:`time_dweller.state` FSM objects. The clock/dt/event pump move to
-  ``engine.GameLoop`` at commit 12; until then this is the driver.
-  """
-  # --- Pygame Initialization ---
-  configure_logging()
-  try:
-    pygame.init()
-    pygame.mixer.init()
-  except pygame.error as e:
-  # Preflight failure: a required subsystem won't start. Surface the reason
-  # to the developer on stderr and exit non-zero (behaviour section 5).
-    print(f"Fatal: pygame initialization failed: {e}", file=sys.stderr)
-    sys.exit(1)
-  screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-  pygame.display.set_caption(GAME_TITLE)
-  clock = pygame.time.Clock()
-  world = World()
-
-  # --- FSM Context ---
-  # The cross-state shared state (world, player, leaderboard, player name,
-  # running flag) rides a small FSMContext; per-state UI locals live on the
-  # state objects. Built here until engine.py wires it at commit 12.
-  ctx = FSMContext(world=world,
-                   player=Player(world),
-                   leaderboard=load_leaderboard(),
-                   player_name=load_last_player_name())
-
-  # --- Music ---
-  try:
-    if os.path.exists(MUSIC_FILE):
-      pygame.mixer.music.load(MUSIC_FILE)
-      _log_audio.info(f"Loaded music '{MUSIC_FILE}'.")
-    else:
-      _log_audio.warning(f"Music '{MUSIC_FILE}' not found; running silent.")
-  except pygame.error as e:
-    _log_audio.error(f"Could not load music: {e}")
-
-  # --- Main Game Loop ---
-  state: State = MenuState(ctx)
-  state.on_enter(pygame.time.get_ticks())
-  while ctx.running:
-    dt = clock.tick(FPS) / 1000.0
-    if dt == 0:
-      dt = 1 / FPS
-    world.dt = dt
-
-    current_time_ms = pygame.time.get_ticks()
-    mouse_pos = pygame.mouse.get_pos()
-
-    state.begin_frame()
-
-    # Event-driven transitions are applied immediately (before this frame's
-    # update/draw), matching the legacy mid-loop game_state reassignment.
-    for event in pygame.event.get():
-      if event.type == pygame.QUIT:
-        ctx.running = False
-        continue
-      nxt = state.handle_event(event, mouse_pos, current_time_ms)
-      if nxt is not None:
-        state = nxt
-        state.on_enter(current_time_ms)
-
-    # Logic-driven transitions (player death) are applied AFTER draw so the
-    # death frame still renders the playing scene.
-    pending = state.update(dt, current_time_ms, mouse_pos)
-    state.draw(screen, mouse_pos, current_time_ms)
-    if pending is not None:
-      state = pending
-      state.on_enter(current_time_ms)
-
-    pygame.display.flip()
-
-  save_last_player_name(ctx.player_name)
-  pygame.quit()
+  # --- Engine + Entry Point ---
+# The game loop (clock/dt/event pump/state dispatch) lives in
+# time_dweller.engine; the wiring/entry point (main) in time_dweller.main.
+# Re-exported here so `python dweller.py` and `dweller.main` keep working
+# until the cutover. main() is the real entry point, not a local definition.
+from time_dweller.engine import GameLoop  # noqa: F401  (facade re-export)
+from time_dweller.main import main  # noqa: F401  (facade re-export; entry point)
 
 
 if __name__ == "__main__":

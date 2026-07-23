@@ -30,7 +30,11 @@ dev = [
   "pre-commit>=3.7",
 ]
 
-# Console script is declared in a later commit once time_dweller.main exists.
+# Console script: `time-dweller` boots the game via time_dweller.main:main
+# (the same entry point `python -m time_dweller` uses). Valid as of commit 12,
+# when time_dweller.main landed.
+[project.scripts]
+time-dweller = "time_dweller.main:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/time_dweller"]
