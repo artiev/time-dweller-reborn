@@ -1,0 +1,26 @@
+# Lightweight project metadata + dev tooling config only.
+# This is a loose single-file game (dweller.py), NOT an installable package:
+# no src/ layout, no entry point, no pip install -e. Runtime deps are installed
+# directly into the venv (see README). This file just declares the dev deps
+# and the pytest config.
+
+[project]
+name = "time-dweller"
+version = "0.1.0"
+description = "Time Dweller — a tiny retro arcade shooter (pygame)."
+readme = "README.md"
+requires-python = ">=3.9"
+
+[project.optional-dependencies]
+runtime = ["pygame>=2.5", "rich>=13"]
+dev = [
+  "pytest>=8",
+  "rich>=13",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+  "smoke: headless subprocess smoke-boot of dweller.py (runs the real game briefly).",
+]
