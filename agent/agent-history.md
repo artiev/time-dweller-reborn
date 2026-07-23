@@ -128,3 +128,25 @@ discrepancies, in safe order, each its own atomic commit + this log entry.
 - **Why:** behaviour §4 wants a module docstring and one-line docstrings on
   public/non-trivial functions and classes. Discrepancy #2.
 - **Verified:** `ast.parse` OK; `pytest` 31 passed.
+
+### Commit — Refactor: Replace print diagnostics with rich logging.
+- **What:** Added a `# --- Logging ---` section: a `_RichFeatureHandler` that
+  renders `<symbol> <feature> · <message>` via rich (coloured symbol,
+  `highlight=False`), `configure_logging(verbose)` (single handler, re-callable,
+  clears old handlers so toggling never stacks), and `get_logger(feature)`.
+  Added `_log_saves` / `_log_audio` feature loggers. Replaced the four `print()`
+  diagnostics (two save errors, music loaded/not-found/load-error, music
+  play-error) with `_log.error` / `_log.warning` / `_log.info`. Made
+  `pygame.init()`/`mixer.init()` a preflight: on `pygame.error`, print to
+  stderr and `sys.exit(1)`. `configure_logging()` is called at startup.
+- **Why:** behaviour §5 — screen is the user channel; diagnostics go through
+  rich-rendered logging, not `print()`; preflight failures go to stderr + exit
+  non-zero. Discrepancy #3.
+- **Gotcha:** moving `pygame.init()` inside a `try:` broke the test harness —
+  `conftest._split_head` anchored on the `pygame.init()` line, which is now
+  indented inside the try, so the exec'd head ended at a bare `try:` and raised
+  IndentationError. Re-anchored the split on the `# --- Pygame Initialization ---`
+  divider (the start of the execution section). This is temporary; discrepancy #6
+  (the `__main__` guard) will replace the exec-head hack with a direct import.
+- **Verified:** `ast.parse` OK; `pytest` 31 passed (incl. headless smoke boot,
+  which exercises the real `configure_logging` + music logging path).

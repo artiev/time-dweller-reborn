@@ -32,12 +32,19 @@ DWELLER_PY = ROOT / "dweller.py"
 
 
 def _split_head(src: str) -> str:
-  """Return the source up to (not including) the module-level ``pygame.init()``."""
+  """Return the source up to (not including) the pygame execution section.
+
+  Anchored on the ``# --- Pygame Initialization ---`` divider (the start of the
+  module-level execution: configure_logging + pygame.init + the main loop). The
+  execution code runs the game, so we stop just before it and keep only the
+  definitions. dweller.py has no ``__main__`` guard yet (flagged discrepancy
+  #6); once it does, this exec-head hack is replaced by a direct import.
+  """
   lines = src.splitlines(keepends=True)
   for idx, line in enumerate(lines):
-    if line.strip() == "pygame.init()":
+    if line.strip() == "# --- Pygame Initialization ---":
       return "".join(lines[:idx])
-  raise RuntimeError("could not find module-level pygame.init() marker in dweller.py")
+  raise RuntimeError("could not find '# --- Pygame Initialization ---' divider in dweller.py")
 
 
 _HEAD = _split_head(DWELLER_PY.read_text())

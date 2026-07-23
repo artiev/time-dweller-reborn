@@ -6,11 +6,78 @@ and the main loop. Run with `python dweller.py`.
 """
 
 import json
+import logging
 import math
 import os
 import random
+import sys
 
 import pygame
+from rich.console import Console
+from rich.text import Text
+
+# --- Logging ---
+# One logging style, configured once at startup via configure_logging() and
+# re-callable (it clears existing handlers so toggling verbosity never stacks).
+# Format: "<symbol> <feature> . <message>" -- a coloured severity symbol, the
+# short feature name (the logger suffix after "time_dweller."), and the
+# message. Rendered via rich with highlight=False so messages aren't
+# auto-styled. See agent-behaviour.md section 5.
+_LOG_PARENT = "time_dweller"
+_LOG_SYMBOL = {
+  logging.DEBUG: "·", logging.INFO: "·",
+  logging.WARNING: "⚠", logging.ERROR: "✗", logging.CRITICAL: "✗",
+}
+_LOG_STYLE = {
+  logging.DEBUG: "dim", logging.INFO: "dim",
+  logging.WARNING: "yellow", logging.ERROR: "bold red",
+  logging.CRITICAL: "bold red",
+}
+_console = Console(highlight=False)
+
+
+def _feature_name(record):
+  """Return the short feature name from a log record's logger name."""
+  prefix = _LOG_PARENT + "."
+  return record.name[len(prefix):] if record.name.startswith(prefix) else record.name
+
+
+class _RichFeatureHandler(logging.Handler):
+  """Renders "<symbol> <feature> . <message>" via rich, colouring the symbol."""
+
+  def __init__(self, verbose=False):
+    super().__init__(logging.DEBUG if verbose else logging.INFO)
+    self.setFormatter(logging.Formatter("%(message)s"))
+
+  def emit(self, record):
+    try:
+      text = Text(f"{_LOG_SYMBOL.get(record.levelno, '·')} "
+                  f"{_feature_name(record)} · {self.format(record)}")
+      text.stylize(_LOG_STYLE.get(record.levelno, "dim"), 0, 1)
+      _console.print(text)
+    except Exception:
+      self.handleError(record)
+
+
+def configure_logging(verbose=False):
+  """Install the single rich handler on the time_dweller logger. Re-callable."""
+  logger = logging.getLogger(_LOG_PARENT)
+  logger.setLevel(logging.DEBUG if verbose else logging.INFO)
+  for handler in list(logger.handlers):
+    logger.removeHandler(handler)
+  logger.addHandler(_RichFeatureHandler(verbose=verbose))
+  logger.propagate = False
+  return logger
+
+
+def get_logger(feature):
+  """Return a feature logger under the time_dweller parent."""
+  return logging.getLogger(f"{_LOG_PARENT}.{feature}")
+
+
+_log_saves = get_logger("saves")
+_log_audio = get_logger("audio")
+
 
 # --- Constants ---
 # Screen and Game settings
@@ -211,7 +278,7 @@ def save_leaderboard(leaderboard_data):
     try:
         _atomic_write_json(LEADERBOARD_FILE, leaderboard_data)
     except IOError:
-        print(f"Error saving leaderboard.")
+        _log_saves.error("Could not save leaderboard.")
 def add_score_to_leaderboard(name, score, leaderboard_data):
     """Append a score, sort descending, and return the top five."""
     leaderboard_data.append({"name": name, "score": score})
@@ -228,7 +295,7 @@ def save_last_player_name(name):
     try:
         _atomic_write_json(LAST_PLAYER_FILE, {"last_name": name})
     except IOError:
-        print(f"Error saving last player name.")
+        _log_saves.error("Could not save last player name.")
 
 # --- Map Generation and Drawing ---
 def generate_map_data():
@@ -695,12 +762,19 @@ class RippleParticle(pygame.sprite.Sprite):
 
     
 # --- Pygame Initialization ---
-pygame.init()
-pygame.mixer.init()
-screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT)) 
+configure_logging()
+try:
+    pygame.init()
+    pygame.mixer.init()
+except pygame.error as e:
+    # Preflight failure: a required subsystem won't start. Surface the reason
+    # to the developer on stderr and exit non-zero (behaviour section 5).
+    print(f"Fatal: pygame initialization failed: {e}", file=sys.stderr)
+    sys.exit(1)
+screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
 pygame.display.set_caption(GAME_TITLE)
 clock = pygame.time.Clock()
-dt = 0 
+dt = 0
 
 # --- Game Variables ---
 game_state = STATE_MENU
@@ -745,9 +819,12 @@ rects_drawn_this_frame_menu = {}
 # --- Music ---
 try:
     if os.path.exists(MUSIC_FILE):
-        pygame.mixer.music.load(MUSIC_FILE); print(f"Music '{MUSIC_FILE}' loaded.")
-    else: print(f"Warning: Music '{MUSIC_FILE}' not found.")
-except pygame.error as e: print(f"Error loading music: {e}")
+        pygame.mixer.music.load(MUSIC_FILE)
+        _log_audio.info(f"Loaded music '{MUSIC_FILE}'.")
+    else:
+        _log_audio.warning(f"Music '{MUSIC_FILE}' not found; running silent.")
+except pygame.error as e:
+    _log_audio.error(f"Could not load music: {e}")
 
 # --- Main Game Loop ---
 running = True
@@ -876,7 +953,7 @@ while running:
         draw_text(screen, GAME_TITLE, 60, title_x_pos, SCREEN_HEIGHT * 0.15, YELLOW, center_aligned=True, rect_background=(0,0,0,180))
         if not pygame.mixer.music.get_busy() and os.path.exists(MUSIC_FILE):
             try: pygame.mixer.music.play(-1)
-            except pygame.error as e: print(f"Could not play music: {e}")
+            except pygame.error as e: _log_audio.error(f"Could not play music: {e}")
         menu_y_start_pos = SCREEN_HEIGHT * 0.35
         for i, option_text_str in enumerate(main_menu_options):
             is_keyboard_selected = (i == selected_menu_option_idx)
