@@ -3,8 +3,7 @@
 Builds the pygame display, the :class:`time_dweller.world.World`, the
 :class:`time_dweller.state.FSMContext`, loads the music, and hands them to a
 :class:`time_dweller.engine.GameLoop` starting in :class:`MenuState`. This is
-the console-script and ``python -m time_dweller`` entry point; the legacy
-``dweller.py`` re-exports :func:`main` until the cutover (commit 15).
+the console-script and ``python -m time_dweller`` entry point.
 """
 
 from __future__ import annotations

@@ -1059,3 +1059,39 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   ``pytest`` 61 passed; coverage 83.84% (gate ≥80%); headless smoke boot via
   ``python -m time_dweller`` loads music (RC 0); ``pre-commit run`` on staged
   files passes.
+
+## Commit 16 — docs + final lint
+
+- **What:** Reconciled the docs to the final package layout and ran the final
+  lint pass:
+  - ``README.md`` rewritten to the installable-package reality (Python 3.12,
+    ``pip install -e .[dev]``, ``time-dweller`` / ``python -m time_dweller``,
+    packaged assets via importlib.resources, ``config.toml`` overrides, the
+    new project-layout tree, the coverage gate, the layered architecture).
+    The single-file install/run instructions and the ``dweller.py``-era
+    layout/notes are gone.
+  - ``agent/agent-architecture.md`` rewritten: stack / file layout /
+    architecture / testing sections now describe the package (not
+    ``dweller.py``); added a **Known smells** section aggregating the five
+    flagged-but-not-fixed items (FireRatePowerUp cross-domain write,
+    ``draw_map_on_surface`` global-RNG TODO, music ``on_enter`` ``get_busy()``
+    guard, AssetRegistry-in-``__init__`` deviation, Settings staged-wiring
+    follow-up); the conformance "discrepancies" record is kept as history.
+  - Source docstrings de-anachronised: ``config.py`` (no longer "dweller.py
+    re-exports during the refactor"), ``world.py`` (the forward-looking
+    refactor narrative about commits 11b/12 as future -> final-state
+    description; the ``Mirrors dweller.py`` line -> ``Carries the shared
+    gameplay state``), ``main.py`` (dropped "dweller.py re-exports main until
+    the cutover").
+- **Why:** The plan's commit-16 spec: update README + agent-architecture to
+  the new layout, record the known smells, and run the final green gate. The
+  source-docstring reconciliation was flagged as deferred in 15a (several
+  docstrings still described the facade in present tense post-cutover).
+- **Gotcha — end-of-file-fixer on the rewritten markdown:** ``Write``-ing
+  ``README.md`` / ``agent-architecture.md`` without a trailing newline tripped
+  the pre-commit ``end-of-file-fixer``; re-staged after the fix and re-ran
+  pre-commit to green.
+- **Verified:** ``ruff check .`` clean; ``yapf --diff --recursive
+  src/time_dweller`` clean; ``mypy src/time_dweller`` clean (22 files);
+  ``pytest`` 61 passed, coverage 83.84% (gate ≥80%); ``pre-commit run`` on
+  staged files passes. The refactor is complete: 16 commits, all green.

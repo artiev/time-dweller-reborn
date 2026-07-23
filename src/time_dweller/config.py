@@ -1,14 +1,14 @@
 """Game constants for Time Dweller.
 
 Raw module-level constants (screen, colours, gameplay tuning, biomes, UI,
-files, game states). These are the single source of truth; ``dweller.py``
-re-exports them during the refactor, and a later commit wraps the tuning
-subset into typed ``Settings``/``Palette`` dataclasses loaded from TOML.
+files, game states). These are the single source of truth; the top-level
+``time_dweller`` package re-exports them, and the tuning subset is wrapped into
+typed ``Settings``/``Palette`` dataclasses (commit 6/13) loaded from TOML.
 """
 
-# Underscore-aliased so `from time_dweller.config import *` (the facade
-# re-export in dweller.py) only surfaces the constants + Settings/Palette, not
-# these helpers.
+# Underscore-aliased so `from time_dweller.config import *` (the package
+# re-export in time_dweller/__init__.py) only surfaces the constants +
+# Settings/Palette, not these helpers.
 from __future__ import annotations
 
 import dataclasses as _dataclasses

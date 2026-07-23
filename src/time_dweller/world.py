@@ -1,25 +1,20 @@
 """The World: shared gameplay state passed to every entity and state.
 
-Keystone of the refactor. Holds the per-frame state (``dt``), the biome map
-(``map_data``), the enemy speed factor, all eight sprite groups, and the
-per-round gameplay stats/spawn timers. These migrated out of ``dweller.py``'s
-module globals and ``main()`` locals one commit at a time:
+Keystone of the architecture. Holds the per-frame state (``dt``), the biome
+map (``map_data``), the enemy speed factor, all eight sprite groups, and the
+per-round gameplay stats/spawn timers. These were migrated off the original
+single file's module globals and ``main()`` locals one commit at a time
+(commits 7-9 moved ``dt`` / ``enemy_speed_factor`` / ``map_data`` off module
+globals; commit 11 gave the World full ownership of all eight sprite groups and
+the per-round stats, with :meth:`reset_round` as the single empty-groups +
+zero-stats + regen-map path).
 
-- commits 7-9 moved ``dt`` / ``enemy_speed_factor`` / ``map_data`` off module
-  globals (entities read them off ``self.world``);
-- commit 10 extracted the entity classes into ``time_dweller.entities``;
-- commit 11a (this commit) gave the World full ownership of all eight sprite
-  groups (the five that were ``main()`` locals -- enemies/bullets/powerups/
-  explosions/permanent_splatters -- joined the three already mirrored) and
-  moved the per-round gameplay stats here, with :meth:`reset_round` as the
-  single empty-groups + zero-stats + regen-map path. ``main()`` now reads and
-  writes these off ``world.*`` instead of its own locals.
-
-``main()`` still owns the event loop / clock / dt (that moves to
-``engine.GameLoop`` at commit 12) and the UI locals (``current_player_name``,
-``input_active``, ``selected_menu_option_idx``, ``current_options_list``, the
-two-frame menu rect cache, ``menu_background_map_data``) -- those move into the
-per-state FSM objects at commit 11b.
+The event loop / clock / dt live on :class:`time_dweller.engine.GameLoop`
+(commit 12) and the UI locals (``current_player_name``, ``input_active``,
+``selected_menu_option_idx``, ``current_options_list``, the two-frame menu
+rect cache, ``menu_background_map_data``) live on the per-state FSM objects
+in :mod:`time_dweller.state` (commit 11). The World holds only the shared,
+cross-state gameplay state.
 """
 
 import random
@@ -44,8 +39,8 @@ class World:
   """Shared gameplay state: per-frame dt, the biome map, the enemy speed
   factor, all eight sprite groups, and the per-round stats/spawn timers.
 
-  Mirrors dweller.py's module globals + main() locals during the refactor;
-  ``reset_round`` is the single round-start reset path."""
+  Carries the shared gameplay state every entity/state reads; ``reset_round``
+  is the single round-start reset path."""
 
   # Per-frame / per-round shared state (migrated off module globals, commits 7-9).
   dt: float = 0.0
