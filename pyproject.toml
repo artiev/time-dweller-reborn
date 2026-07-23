@@ -74,9 +74,28 @@ module = ["pygame", "pygame.*", "pygame_ce", "pygame_ce.*"]
 ignore_missing_imports = true  # no official type stubs
 
 # --- pytest ----------------------------------------------------------------
+# ``--cov=time_dweller`` measures the package; the coverage ``omit`` below
+# excludes rendering/* (pure draw code, hard to exercise headless and not the
+# logic under test) and the entry points (main.py / __main__.py). The 80% gate
+# runs on the logic modules only, so it can't be satisfied by drawing a frame.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra --cov=time_dweller --cov-report=term-missing --cov-fail-under=80"
 markers = [
   "smoke: headless subprocess smoke-boot (runs the real game briefly).",
+]
+
+[tool.coverage.run]
+source = ["time_dweller"]
+omit = [
+  "*/time_dweller/rendering/*",
+  "*/time_dweller/main.py",
+  "*/time_dweller/__main__.py",
+]
+
+[tool.coverage.report]
+# Excluding here keeps the term-missing report focused on logic; the omit
+# above already drops rendering + entry points from measurement entirely.
+exclude_also = [
+  "if __name__ == .__main__.:",
 ]

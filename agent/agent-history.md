@@ -994,3 +994,68 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   ``python -m time_dweller``); no ``dweller`` references remain in
   src/tests/pyproject/CI/pre-commit (only historical mentions in source
   docstrings + agent docs). ``pre-commit run`` on staged files passes.
+
+## Commit 15b — hypothesis + FSM sim + coverage gate
+
+- **What:** Added five test modules and a pytest-cov 80% gate (the test-expansion
+  half of commit 15; the cutover half landed as 15a):
+  - ``tests/test_properties.py`` — four hypothesis properties: map-gen
+    determinism under a seeded RNG (seed, gen, seed, gen -> equal, saving/
+    restoring the global RNG state around each example), the leaderboard sort
+    invariant (any add sequence leaves the board non-increasing), the biome
+    clamp (any int x/y maps to a real tile in the grid), and the player-
+    movement clamp (any non-zero step ends in bounds).
+  - ``tests/test_sim.py`` — the headless seeded FSM sim: menu -> get-name ->
+    playing -> engage -> quit via ``GameLoop.tick(events=[...])`` with a stub
+    clock and monkeypatched ``key.get_pressed``/``mouse.get_pos``/
+    ``mixer.music.get_busy``; a forced-death pass (five enemies on a stationary
+    player -> GameOverState + leaderboard saved); a deterministic bullet-kill
+    test (1-HP enemy + a bullet -> +10 score); and a GameOverState.handle_event
+    unit test (RETURN -> MenuState).
+  - ``tests/test_log.py`` — ``configure_logging`` returns the parent logger;
+    ``get_logger`` is namespaced under it.
+  - ``tests/test_assets.py`` — ``AssetRegistry.music_path``/``load_text``
+    resolve+miss, and the sprite/sound stubs round-trip.
+  - ``tests/test_powerups.py`` — ``apply_effect`` boosts fire rate and writes
+    ``world.enemy_speed_factor``; ``update`` runs the glow branch while alive
+    and despawns past lifespan.
+  - ``pyproject.toml``: ``[tool.coverage.run]`` with ``source`` + ``omit``
+    (``*/rendering/*``, ``main.py``, ``__main__.py``) and pytest ``addopts``
+    ``--cov=time_dweller --cov-report=term-missing --cov-fail-under=80``.
+- **Why:** The plan's commit-15 spec: hypothesis property tests + the headless
+    seeded FSM sim + an 80% coverage gate on logic excluding rendering/entry.
+    Splitting 15 into 15a (cutover) and 15b (tests) keeps each commit atomic
+    and green.
+- **Gotcha — ``@given`` evaluates at import time, before fixtures are injected:**
+  the player-clamp decorator originally referenced ``td.SCREEN_WIDTH``, an
+  undefined name at decorator-evaluation time (F821). Fixed by importing the
+  constants at module top (``from time_dweller.config import ...``) and using
+  those names in the decorator; the same names are re-exported on ``td`` at
+  runtime for the in-test assertions.
+- **Gotcha — the player clamp only runs when the player actually moves:**
+  ``Player.update(0, 0)`` leaves an out-of-bounds start untouched (the
+  ``if dx != 0 or dy != 0`` gate), so the property asserts the bounds only
+  when ``update`` reports a move (``if player.update(dx, dy):``), matching the
+  real contract.
+- **Gotcha — enemies dying on player-collision don't award score:** only the
+  bullet-kill path (``world.score += 10``) scores; the player-collision path
+  kills the enemy (``take_damage(max+1)``) and damages the player but adds no
+  score. So the organic sim asserts the round *engages* enemies (score > 0 OR
+  damage taken), not score specifically, and a separate deterministic
+  bullet-kill test pins the score path. The sim also speeds enemies up via
+  ``world.enemy_speed_factor`` (a seam ``Enemy.update`` reads), forces frequent
+  spawns, and suppresses powerup spawns (``next_powerup_spawn_time_ms =
+  10**12``) for a deterministic, fast engagement.
+- **Gotcha — ``Sprite.alive()`` is group membership, not "not despawned":** a
+  freshly constructed sprite in no groups reports ``alive() == False``, so the
+  powerup glow test adds the powerup to ``world.powerups`` before ``update()``
+  and then asserts ``alive()`` (the glow branch does not kill it).
+- **Gotcha — the coverage gate is close to the line at first:** the initial
+  run sat at 80.71% with ``powerups.py`` at 22% (the ``apply_effect``/``update``
+  logic). Adding ``test_powerups.py`` lifted ``powerups.py`` to 90% and the
+  total to 83.84%, giving the gate headroom.
+- **Verified:** ``ruff check .`` clean; ``yapf --diff --recursive
+  src/time_dweller`` clean; ``mypy src/time_dweller`` clean (22 files);
+  ``pytest`` 61 passed; coverage 83.84% (gate ≥80%); headless smoke boot via
+  ``python -m time_dweller`` loads music (RC 0); ``pre-commit run`` on staged
+  files passes.
