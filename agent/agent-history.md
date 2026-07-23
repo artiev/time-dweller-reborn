@@ -323,3 +323,35 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   src/time_dweller` clean (4 files); `pytest` 31 passed; headless
   `python -m time_dweller` boots and the `· audio · Loaded music` line proves
   the rich handler fires through the re-export.
+
+### Commit — Refactor: Extract persistence into time_dweller.persistence.
+- **What:** Moved `load_leaderboard`, `save_leaderboard`,
+  `add_score_to_leaderboard`, `load_last_player_name`, `save_last_player_name`,
+  and `_atomic_write_json` from `dweller.py` into
+  `src/time_dweller/persistence.py` (2-space, yapf-clean, fully type-annotated
+  for strict mypy; `ScoreEntry = dict[str, Any]` alias for a leaderboard row).
+  Imports `LEADERBOARD_FILE`/`LAST_PLAYER_FILE` from `time_dweller.config`
+  and `_log_saves` from `time_dweller.log` — no back-import into `dweller.py`.
+  `dweller.py` re-exports the six names via an explicit named import. The
+  now-dead `import json` was removed from `dweller.py` (`os` stays — the music
+  load still uses `os.path.exists`).
+- **Why:** plan commit 4. Persistence depends only on config paths + the saves
+  logger, both already extracted, so it lands cleanly after log and before
+  rendering.
+- **Gotcha — bare `except:` → typed excepts:** the legacy loaders used bare
+  `except:` (returns `[]`/`""` on any error). ruff `E722` forbids bare except
+  in the linted package, so the new code catches
+  `(OSError, json.JSONDecodeError, ValueError)` — the realistic corrupt/missing
+  cases. Behavior for those cases is unchanged (return default); the only
+  difference is a truly exotic non-`Exception` error would now propagate
+  instead of being swallowed, which is desirable.
+- **Gotcha — ruff modernisation rules applied:** `UP024` (`IOError`→`OSError`,
+  since `IOError` is a 3.x alias), `UP015` (drop the default `"r"` mode arg),
+  `SIM105` (the temp-cleanup `try/except OSError: pass` →
+  `contextlib.suppress(OSError)`). All behavior-preserving.
+- **Gotcha — `json.load` returns `Any`:** strict mypy `no-any-return` would
+  flag returning it directly, so the loaders `cast(...)` the result to
+  `list[ScoreEntry]` / `dict[str, Any]` before returning.
+- **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy
+  src/time_dweller` clean (5 files); `pytest` 31 passed (incl. the leaderboard
+  roundtrip/corrupt-file/sort tests); headless `python -m time_dweller` boots.

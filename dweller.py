@@ -5,7 +5,6 @@ moves. This single module holds the constants, helpers, entity classes,
 and the main loop. Run with `python dweller.py`.
 """
 
-import json
 import math
 import os
 import random
@@ -69,51 +68,13 @@ def draw_text(surface, text, size, x, y, color=WHITE, font_name=None, center_ali
   return text_rect
 
   # --- Data Handling Functions ---
-def load_leaderboard():
-  """Load and return the saved leaderboard list, or [] if missing or corrupt."""
-  if not os.path.exists(LEADERBOARD_FILE): return []
-  try:
-    with open(LEADERBOARD_FILE, 'r') as f: return json.load(f)
-  except: return []
-def _atomic_write_json(path, data):
-  """Write `data` as JSON to `path` atomically (temp file + os.replace)."""
-  tmp = path + ".tmp"
-  try:
-    with open(tmp, 'w') as f:
-      json.dump(data, f, indent=4)
-    os.replace(tmp, path)
-  except (IOError, OSError):
-    if os.path.exists(tmp):
-      try:
-        os.remove(tmp)
-      except OSError:
-        pass
-    raise
-
-
-def save_leaderboard(leaderboard_data):
-  """Persist the leaderboard list to disk atomically."""
-  try:
-    _atomic_write_json(LEADERBOARD_FILE, leaderboard_data)
-  except IOError:
-    _log_saves.error("Could not save leaderboard.")
-def add_score_to_leaderboard(name, score, leaderboard_data):
-  """Append a score, sort descending, and return the top five."""
-  leaderboard_data.append({"name": name, "score": score})
-  leaderboard_data.sort(key=lambda item: item["score"], reverse=True)
-  return leaderboard_data[:5]
-def load_last_player_name():
-  """Return the last player name, or "" if missing or corrupt."""
-  if not os.path.exists(LAST_PLAYER_FILE): return ""
-  try:
-    with open(LAST_PLAYER_FILE, 'r') as f: data = json.load(f); return data.get("last_name", "")
-  except: return ""
-def save_last_player_name(name):
-  """Persist the last player name to disk atomically."""
-  try:
-    _atomic_write_json(LAST_PLAYER_FILE, {"last_name": name})
-  except IOError:
-    _log_saves.error("Could not save last player name.")
+# Persistence (leaderboard + last-player name, atomic JSON writes) lives in
+# time_dweller.persistence; re-exported here so dweller.py stays the import
+# surface during the refactor.
+from time_dweller.persistence import (  # noqa: F401  (facade re-export)
+  _atomic_write_json, add_score_to_leaderboard, load_last_player_name,
+  load_leaderboard, save_last_player_name, save_leaderboard,
+)
 
     # --- Map Generation and Drawing ---
 def generate_map_data():
