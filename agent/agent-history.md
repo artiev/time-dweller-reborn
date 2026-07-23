@@ -174,3 +174,29 @@ discrepancies, in safe order, each its own atomic commit + this log entry.
   `main()` which the tests never call.
 - **Verified:** `ast.parse` OK; `pytest` 31 passed (logic + headless smoke
   boot — the smoke boot exercises the real `main()` path via subprocess).
+
+### Commit — Refactor: Re-indent dweller.py to 2-space house style.
+- **What:** Re-indented all of `dweller.py` from 4-space to 2-space block
+  indentation (house style, behaviour §3). Done with a tokenizer-aware script:
+  block indentation is recomputed as `depth * 2` (tokenize INDENT/DEDENT give
+  the nesting depth per line), and continuation-line alignment is preserved as
+  `new_base + (orig_indent - orig_base)` so paren-aligned args keep their
+  relative position. 852 lines changed, all pure whitespace.
+- **Why:** behaviour §3 mandates 2-space indentation; the file was 4-space
+  (except the logging section added in #3, which was already 2-space — so the
+  file was mixed). Discrepancy #1, the last of the six.
+- **Gotcha:** the file was *mixed* 2/4-space (the #3 logging section was
+  already 2-space), so a naive "halve every line's leading whitespace" would
+  have corrupted the 2-space parts (e.g. depth-2 lines at 4 would have stayed
+  4 instead of staying at their correct 4, and depth-1 lines at 2 would have
+  become 1). Recomputing from nesting depth instead of scaling the raw indent
+  is what made the already-conforming logging section come out byte-identical
+  (verified). Continuation lines aligned under opening parens land on odd
+  columns (e.g. 25, 27) — that's paren alignment, not block indent, so it's
+  expected and not a 2-space violation.
+- **Verified:** `ast.parse` OK; `pytest` 31 passed (incl. headless smoke boot,
+  which exercises the real `main()` path end to end). Diff is 852+/852- with
+  no content changes; logging region (L26-78) byte-identical to pre-refactor.
+- **Architecture:** all six discrepancies now resolved; updated
+  `agent-architecture.md` ("Discrepancies … all resolved") and the README
+  developer note + architecture sketch accordingly.

@@ -138,18 +138,20 @@ Style highlights (see the behaviour file for the full rules):
 - Diagnostics via `rich`-rendered logging, not `print()`.
 - Atomic file writes for state (write-temp + `os.replace`).
 
-> **Note:** `dweller.py` predates these rules and currently diverges in a few
+> **Note:** `dweller.py` predates these rules and initially diverged in a few
 > places (4-space indent, missing docstrings, `print()` diagnostics,
-> non-atomic saves, import order). These are listed in
-> `agent/agent-architecture.md` → "Current discrepancies" and are meant to be
-> refactored in dedicated commits, not drive-by.
+> non-atomic saves, import order, no `__main__` guard). All six were resolved
+> on the `feature/dweller-conformance` branch as dedicated atomic commits —
+> see `agent/agent-architecture.md` → "Discrepancies … all resolved" and
+> `agent/agent-history.md` for the record.
 
 ### Architecture of `dweller.py`
 
 Top to bottom: module constants (~92) → helper functions (text drawing,
-leaderboard/last-player save/load, map generation, biome lookup, health bar)
-→ entity classes (`Player`, `Enemy`, `Bullet`, `FireRatePowerUp`,
-`Explosion`, `PermanentSplatterMark`, `DustParticle`, `RippleParticle`) →
-pygame init → game state machine (`menu`, `get_name`, `playing`,
+leaderboard/last-player save/load, map generation, biome lookup, health bar,
+logging setup) → entity classes (`Player`, `Enemy`, `Bullet`,
+`FireRatePowerUp`, `Explosion`, `PermanentSplatterMark`, `DustParticle`,
+`RippleParticle`) → `def main()` (guarded by `if __name__ == "__main__":`):
+pygame init preflight → game state machine (`menu`, `get_name`, `playing`,
 `game_over`, `paused`) → music load → main loop (event handling → state
 drawing & logic). Full breakdown in `agent/agent-architecture.md`.

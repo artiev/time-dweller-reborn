@@ -63,7 +63,8 @@ Logical split, top to bottom:
 4. **Pygame initialization.**
 5. **Game variables / state machine** — states: `menu`, `get_name`,
    `playing`, `game_over`, `paused`.
-6. **Music** load (with `print()`-based warnings/errors — see discrepancies).
+6. **Music** load (warnings/errors via the `audio` feature logger — see
+   `configure_logging` / `get_logger`).
 7. **Main game loop** — event handling → game state drawing & logic.
 
 Biome system: tile codes for grass/sand/water; `generate_map_data` builds a
@@ -82,30 +83,33 @@ on water costs speed (see `Player`/`Enemy` water handling).
   last-player-name. Reuse these terms; evolve the list here as the project
   grows.
 
-## Current discrepancies vs `agent-behaviour.md`
+## Discrepancies vs `agent-behaviour.md` — all resolved
 
-Found during the onboarding review (2026-07-23). Each is flagged, not
-force-fixed; adapt per the §2 branching + commit strategy.
+Found during the onboarding review (2026-07-23); all six were resolved on the
+`feature/dweller-conformance` branch (atomic commits, in safe order). Kept
+here as a record of what was adapted.
 
-- **Indentation:** `dweller.py` uses **4 spaces**; house style is **2 spaces**
-  (behaviour §3). Offer a full re-indent refactor.
-- **Module docstring:** `dweller.py` has none (behaviour §4). Add one.
-- **Function/class docstrings:** only ~5 of ~21 have them
-  (`draw_text_menu_item`, `draw_text`, `draw_map_on_surface`,
-  `FireRatePowerUp.apply_effect`, `Enemy` water check) (behaviour §4). Add the
-  rest.
-- **Diagnostics:** `print()` at `dweller.py:187,200` (save errors) and
-  `:683–685,814` (music load/play) — should be `rich` logging (non-fatal) or
-  stderr+exit (preflight) per behaviour §5.
-- **Atomic saves:** `save_leaderboard` / `save_last_player_name` use plain
-  `json.dump`, not write-temp + `os.replace` (behaviour §3).
-- **Import order:** `dweller.py` leads with `import pygame` then stdlib;
-  stdlib should lead (behaviour §3).
-- **Not importable / no `__main__` guard:** `dweller.py` runs `pygame.init()`
-  and the main loop at module level, so it can't be `import`ed without starting
-  the game. The test suite works around this by exec'ing the head of the file
-  (see `tests/conftest.py`). A proper `if __name__ == "__main__":` guard is a
-  flagged refactor offer.
+- **Indentation (was #1):** `dweller.py` used **4 spaces**; house style is
+  **2 spaces** (behaviour §3). Resolved by a tokenizer-aware re-indent:
+  block indentation recomputed as `depth * 2` (so the already-2-space logging
+  section was left byte-identical and the 4-space sections halved), with
+  continuation-line alignment preserved as `new_base + (orig - orig_base)`.
+- **Module docstring (was #2):** added a module docstring.
+- **Function/class docstrings (was #2):** added one-line imperative docstrings
+  to every public function, class, and non-trivial method.
+- **Diagnostics (was #3):** replaced the `print()` save/music diagnostics with
+  rich-rendered logging (`_RichFeatureHandler`, `configure_logging`,
+  `get_logger`); `pygame.init()`/`mixer.init()` is now a preflight that goes to
+  stderr + `sys.exit(1)` on `pygame.error` (behaviour §5).
+- **Atomic saves (was #4):** `save_leaderboard` / `save_last_player_name` now
+  route through `_atomic_write_json` (write-temp + `os.replace`) (behaviour
+  §3).
+- **Import order (was #5):** stdlib now leads, then `pygame`, then `rich`
+  (behaviour §3).
+- **Not importable / no `__main__` guard (was #6):** execution is now wrapped
+  in `def main()` + `if __name__ == "__main__": main()`, so `dweller.py` is
+  importable without starting the game; `tests/conftest.py` imports it
+  directly (the exec-head workaround is gone).
 
 ## Testing
 
@@ -124,8 +128,11 @@ force-fixed; adapt per the §2 branching + commit strategy.
   dummy drivers and confirms it boots + ticks the loop without crashing
   (marked `smoke`).
 
-Because `dweller.py` has no `__main__` guard, `conftest.py` execs the file's
-head (everything before `pygame.init()`) into a namespace and injects the two
-post-init globals (`current_game_map_data`, `current_enemy_speed_factor`) that
-class methods reference. This tests the real functions/classes without
-modifying the canonical source.
+`dweller.py` is importable (execution is guarded behind `if __name__ ==
+"__main__": main()`), so `conftest.py` imports it directly, initialises pygame
+headless (SDL dummy drivers), and injects the three module globals that
+entity methods read at runtime (`current_game_map_data`,
+`current_enemy_speed_factor`, `dt`) — these are normally assigned inside
+`main()`, which the tests never call. The `dweller` fixture returns the module
+object, so tests use plain attribute access (`dweller.Player`,
+`dweller.SCREEN_WIDTH`, …).
