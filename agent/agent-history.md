@@ -91,3 +91,19 @@
   discrepancy — `dweller.py` has no `__main__` guard (not importable without
   starting the game).
 - **Not committed:** still no git commits (none requested).
+
+## 2026-07-23 — Session 1 (continued): discrepancy refactors on feature/dweller-conformance
+
+Branch `feature/dweller-conformance` created (auto-commit per §2). The repo
+had no commits, so the baseline was committed first as atomic foundational
+commits: initial game import + .gitignore; agent contract files; README
+rewrite; pyproject + pytest suite (31 tests green). Then the six flagged
+discrepancies, in safe order, each its own atomic commit + this log entry.
+
+### Commit — Refactor: Reorder imports stdlib-first in dweller.py.
+- **What:** Moved the stdlib imports (`json`, `math`, `os`, `random`) ahead of
+  `pygame`, grouped stdlib → third-party with a blank line between, and
+  dropped the two inline "what" comments.
+- **Why:** PEP 8 / behaviour §3 wants stdlib leading; `dweller.py` led with
+  `import pygame`. Discrepancy #5.
+- **Verified:** `pytest` 31 passed.

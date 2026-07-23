@@ -1,8 +1,9 @@
-import pygame
-import random
+import json
 import math
-import json # For saving and loading leaderboard and last player name
-import os # For checking if files exist
+import os
+import random
+
+import pygame
 
 # --- Constants ---
 # Screen and Game settings
