@@ -265,3 +265,32 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   headless (music loads via the rich logger, no traceback); `ruff check .`
   clean; `yapf --diff --recursive src/time_dweller` clean; `mypy
   src/time_dweller` clean (2 files).
+
+### Commit — Refactor: Extract constants to time_dweller.config.
+- **What:** Moved every non-logging module constant (screen/FPS, colours,
+  player/enemy/bullet/powerup/explosion/splatter/particle tuning, file paths,
+  game states, biome map+colours+speed modifiers, health-bar UI, menu settings)
+  from `dweller.py` to `src/time_dweller/config.py` (2-space, yapf-clean).
+  `dweller.py` now does `from time_dweller.config import *` (facade re-export)
+  so all call sites and the 31 tests that read `dweller.SCREEN_WIDTH` etc. keep
+  working untouched. The logging constants (`_LOG_PARENT`, `_LOG_SYMBOL`,
+  `_LOG_STYLE`, `_console`) stay in `dweller.py` — they move with the logging
+  code at the next commit.
+- **Why:** plan commit 2. Constants must land in `config.py` before
+  log/persistence/rendering so those modules import from `config.py` directly
+  instead of back from `dweller.py` (avoids circular imports).
+- **Gotcha — derived constants:** `MAP_WIDTH_TILES`/`MAP_HEIGHT_TILES` (from
+  `SCREEN_WIDTH`/`SCREEN_HEIGHT`/`TILE_SIZE`), `PERMANENT_SPLATTER_MAX_OFFSET_
+  RADIUS` (from `ENEMY_RADIUS`), `POWERUP_GLOW_COLOR` (from `YELLOW`), and
+  `MENU_TEXT_COLOR`/`MENU_HIGHLIGHT_COLOR` (from `WHITE`/`GREEN`) all derive
+  from other constants — moving the whole block together preserves the
+  definition order, so the derivations still resolve.
+- **Gotcha — `import *` leakage is harmless here:** `config.py` has no imports
+  yet, so `from time_dweller.config import *` brings exactly the constants.
+  When `config.py` later gains `from dataclasses import dataclass` (commit 6)
+  and `tomllib` (commit 13), `import *` would also bind `dataclass`/`tomllib`
+  in `dweller` — harmless (no collision) and `dweller.py` is excluded from the
+  lint gate anyway. Deleted at the cutover.
+- **Verified:** `ruff check .` clean; `yapf --diff --recursive src/time_dweller`
+  clean; `mypy src/time_dweller` clean (3 files); `pytest` 31 passed;
+  `python -m time_dweller` boots headless.
