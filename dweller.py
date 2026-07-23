@@ -6,78 +6,21 @@ and the main loop. Run with `python dweller.py`.
 """
 
 import json
-import logging
 import math
 import os
 import random
 import sys
 
 import pygame
-from rich.console import Console
-from rich.text import Text
 
 # --- Logging ---
-# One logging style, configured once at startup via configure_logging() and
-# re-callable (it clears existing handlers so toggling verbosity never stacks).
-# Format: "<symbol> <feature> . <message>" -- a coloured severity symbol, the
-# short feature name (the logger suffix after "time_dweller."), and the
-# message. Rendered via rich with highlight=False so messages aren't
-# auto-styled. See agent-behaviour.md section 5.
-_LOG_PARENT = "time_dweller"
-_LOG_SYMBOL = {
-  logging.DEBUG: "·", logging.INFO: "·",
-  logging.WARNING: "⚠", logging.ERROR: "✗", logging.CRITICAL: "✗",
-}
-_LOG_STYLE = {
-  logging.DEBUG: "dim", logging.INFO: "dim",
-  logging.WARNING: "yellow", logging.ERROR: "bold red",
-  logging.CRITICAL: "bold red",
-}
-_console = Console(highlight=False)
-
-
-def _feature_name(record):
-  """Return the short feature name from a log record's logger name."""
-  prefix = _LOG_PARENT + "."
-  return record.name[len(prefix):] if record.name.startswith(prefix) else record.name
-
-
-class _RichFeatureHandler(logging.Handler):
-  """Renders "<symbol> <feature> . <message>" via rich, colouring the symbol."""
-
-  def __init__(self, verbose=False):
-    super().__init__(logging.DEBUG if verbose else logging.INFO)
-    self.setFormatter(logging.Formatter("%(message)s"))
-
-  def emit(self, record):
-    try:
-      text = Text(f"{_LOG_SYMBOL.get(record.levelno, '·')} "
-                  f"{_feature_name(record)} · {self.format(record)}")
-      text.stylize(_LOG_STYLE.get(record.levelno, "dim"), 0, 1)
-      _console.print(text)
-    except Exception:
-      self.handleError(record)
-
-
-def configure_logging(verbose=False):
-  """Install the single rich handler on the time_dweller logger. Re-callable."""
-  logger = logging.getLogger(_LOG_PARENT)
-  logger.setLevel(logging.DEBUG if verbose else logging.INFO)
-  for handler in list(logger.handlers):
-    logger.removeHandler(handler)
-  logger.addHandler(_RichFeatureHandler(verbose=verbose))
-  logger.propagate = False
-  return logger
-
-
-def get_logger(feature):
-  """Return a feature logger under the time_dweller parent."""
-  return logging.getLogger(f"{_LOG_PARENT}.{feature}")
-
-
-_log_saves = get_logger("saves")
-_log_audio = get_logger("audio")
-
+# Logging lives in time_dweller.log; re-exported here so dweller.py stays the
+# import surface during the refactor (call sites use configure_logging(),
+# _log_saves, _log_audio). The rich imports (Console, Text) are no longer
+# needed directly in this file.
+from time_dweller.log import (  # noqa: F401  (facade re-export)
+  _log_audio, _log_saves, configure_logging, get_logger,
+)
 
 # --- Constants ---
 # Constants live in time_dweller.config; re-exported here so dweller.py

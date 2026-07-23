@@ -294,3 +294,32 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
 - **Verified:** `ruff check .` clean; `yapf --diff --recursive src/time_dweller`
   clean; `mypy src/time_dweller` clean (3 files); `pytest` 31 passed;
   `python -m time_dweller` boots headless.
+
+### Commit — Refactor: Extract logging into time_dweller.log.
+- **What:** Moved `_LOG_PARENT`, `_LOG_SYMBOL`, `_LOG_STYLE`, `_console`,
+  `_feature_name`, `_RichFeatureHandler`, `configure_logging`, `get_logger`,
+  and the `_log_saves`/`_log_audio` feature loggers from `dweller.py` into
+  `src/time_dweller/log.py` (2-space, yapf-clean, fully type-annotated for
+  strict mypy). `dweller.py` now re-exports the names it still uses
+  (`configure_logging`, `get_logger`, `_log_saves`, `_log_audio`) via an
+  explicit `from time_dweller.log import (...)`. The now-dead stdlib/rich
+  imports (`logging`, `rich.console.Console`, `rich.text.Text`) were removed
+  from `dweller.py` — they were only used by the moved logging code.
+- **Why:** plan commit 3. Logging is self-contained (no dependency on the game
+  constants), so it extracts cleanly after `config.py` and before
+  `persistence.py`/`rendering` (which will use `get_logger`/`_log_saves`).
+- **Gotcha — `import *` skips underscore names:** `from time_dweller.log
+  import *` would only bind `configure_logging`/`get_logger` (the non-underscore
+  names), not `_log_saves`/`_log_audio`/`_console`/`_LOG_*`. So the re-export is
+  an *explicit* named import listing exactly what `dweller.py`'s call sites
+  touch, not a star import. (The config re-export at commit 2 could use `*`
+  because config has no underscore-prefixed names `dweller.py` needs.)
+- **Gotcha — strict mypy on a module with rich:** rich ships `py.typed`, so
+  `Console`/`Text` type-check without `ignore_missing_imports` (only
+  `pygame`/`pygame_ce` need that override). Added annotations
+  (`dict[int, str]`, `logging.LogRecord`, `-> logging.Logger`, etc.) so
+  `mypy --strict time_dweller.log` passes.
+- **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy
+  src/time_dweller` clean (4 files); `pytest` 31 passed; headless
+  `python -m time_dweller` boots and the `· audio · Loaded music` line proves
+  the rich handler fires through the re-export.
