@@ -177,8 +177,8 @@ class Enemy(pygame.sprite.Sprite):
     """Chase the player at biome-scaled speed (using the global speed factor) and spawn step particles."""
     current_biome = get_tile_biome(self.pos.x, self.pos.y, map_data)
     speed_modifier = BIOME_SPEED_MODIFIERS.get(current_biome, 1.0)
-    # Use global current_enemy_speed_factor
-    effective_original_speed = self.original_speed * current_enemy_speed_factor 
+    # Enemy speed scales with the round's accumulated boost factor (world state).
+    effective_original_speed = self.original_speed * self.world.enemy_speed_factor
     current_speed = effective_original_speed * speed_modifier
 
     direction_to_player = (player_pos - self.pos)
@@ -322,9 +322,8 @@ class FireRatePowerUp(pygame.sprite.Sprite):
 
   def apply_effect(self, player_obj):
     """Applies the fire rate and spread boost to the player, and increases enemy speed."""
-    global current_enemy_speed_factor # Allow modification of global variable
     player_obj.increase_fire_rate_and_spread(POWERUP_FIRE_RATE_BOOST_AMOUNT, PLAYER_SPREAD_INCREASE_PER_BOOST)
-    current_enemy_speed_factor *= (1 + ENEMY_SPEED_INCREASE_PER_BOOST)
+    self.world.enemy_speed_factor *= (1 + ENEMY_SPEED_INCREASE_PER_BOOST)
 
 
 class Explosion(pygame.sprite.Sprite):
@@ -436,7 +435,7 @@ class RippleParticle(pygame.sprite.Sprite):
 
 def main():
   """Run the Time Dweller game: init, state machine, and main loop."""
-  global current_enemy_speed_factor, current_game_map_data
+  global current_game_map_data
   # --- Pygame Initialization ---
   configure_logging()
   try:
@@ -476,7 +475,7 @@ def main():
   powerups_collected_session = 0
   total_active_play_time_ms = 0 
   current_segment_start_time_ms = 0 
-  current_enemy_speed_factor = 1.0 # Global factor for enemy speed increase
+  world.enemy_speed_factor = 1.0  # Round factor for enemy speed increase
 
   score = 0
   game_frame_counter = 0
@@ -553,7 +552,7 @@ def main():
               enemies_killed_session = 0; powerups_collected_session = 0 
               total_active_play_time_ms = 0 
               current_segment_start_time_ms = current_time_ms 
-              current_enemy_speed_factor = 1.0 
+              world.enemy_speed_factor = 1.0 
               current_enemy_spawn_interval_frames = float(INITIAL_ENEMY_SPAWN_INTERVAL_FRAMES)
               current_game_map_data = generate_map_data()
               next_powerup_spawn_time_ms = current_time_ms + random.randint(POWERUP_SPAWN_MIN_INTERVAL_MS, POWERUP_SPAWN_MAX_INTERVAL_MS)
@@ -570,7 +569,7 @@ def main():
             enemies_killed_session = 0; powerups_collected_session = 0
             total_active_play_time_ms = 0
             current_segment_start_time_ms = current_time_ms
-            current_enemy_speed_factor = 1.0 
+            world.enemy_speed_factor = 1.0 
             current_enemy_spawn_interval_frames = float(INITIAL_ENEMY_SPAWN_INTERVAL_FRAMES)
             current_game_map_data = generate_map_data()
             next_powerup_spawn_time_ms = current_time_ms + random.randint(POWERUP_SPAWN_MIN_INTERVAL_MS, POWERUP_SPAWN_MAX_INTERVAL_MS)

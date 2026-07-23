@@ -471,3 +471,34 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
 - **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy src/time_dweller`
   clean (10 files); `pytest` 31 passed; headless `python -m time_dweller` boots;
   no `dweller.dt` references remain anywhere.
+
+### Commit — Refactor: Migrate enemy_speed_factor to world.
+- **What:** `Enemy.update` reads `self.world.enemy_speed_factor` instead of
+  the module global. `FireRatePowerUp.apply_effect` writes
+  `self.world.enemy_speed_factor *= (1 + ENEMY_SPEED_INCREASE_PER_BOOST)`
+  instead of mutating the global (the `global current_enemy_speed_factor`
+  declaration is gone). `main()` now sets `world.enemy_speed_factor = 1.0` at
+  round start and in both reset blocks (was `current_enemy_speed_factor =
+  1.0`); `current_enemy_speed_factor` was dropped from `main()`'s `global`
+  declaration. `conftest` sets `_world.enemy_speed_factor = 1.0` instead of
+  the module global; docstring updated.
+- **Why:** plan commit 8 — second global→World migration. The factor is
+  shared round state read by every enemy and written by the power-up, so it
+  belongs on the World all entities already hold a reference to.
+- **Gotcha — cross-domain write preserved (known smell):** `apply_effect`
+  writes enemy-balance state (`world.enemy_speed_factor`) from a player-
+  pickup entity. That's the same cross-domain coupling as before (it was a
+  `global` write); moving it to `self.world` doesn't worsen it but doesn't
+  fix it either. Flagged as a known smell for a follow-up pass (the plan's
+  out-of-scope list), not addressed here — behavior is identical.
+- **Gotcha — `main()` only ever *wrote* the global:** no `main()` code read
+  `current_enemy_speed_factor` (only `Enemy.update` did), so the three
+  assignments in `main()` were pure keep-in-sync writes. They became
+  `world.enemy_speed_factor = 1.0` writes, and the global was removed whole.
+- **Gotcha — no test reads the global:** only `conftest` set it, and no unit
+  test exercises `Enemy.update`'s speed-factor path or `apply_effect` (the
+  enemy tests force HP/position but don't drive movement through `update` with
+  a non-1.0 factor). So `_world.enemy_speed_factor = 1.0` is belt-and-braces.
+- **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy src/time_dweller`
+  clean (10 files); `pytest` 31 passed; headless `python -m time_dweller` boots;
+  no `current_enemy_speed_factor` references remain anywhere.
