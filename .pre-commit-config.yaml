@@ -1,0 +1,41 @@
+# Pre-commit hooks. Run `pre-commit install` to wire them onto git commits,
+# or `pre-commit run --all-files` to check the whole tree. The project venv's
+# ruff/mypy are used (language: system), so install tooling via
+# `pip install -e .[dev]` first. dweller.py is excluded everywhere until the
+# cutover commit deletes it.
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: "(^dweller\\.py$|^tests/)"
+      - id: end-of-file-fixer
+        exclude: "(^dweller\\.py$|^tests/)"
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: ruff check
+        language: system
+        types: [python]
+        pass_filenames: true
+      - id: yapf-format
+        name: yapf format --diff
+        entry: yapf --diff --recursive
+        language: system
+        types: [python]
+        pass_filenames: false
+        args: [src/time_dweller]
+      - id: mypy
+        name: mypy
+        entry: mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+        args: [src/time_dweller]

@@ -211,3 +211,57 @@ discrepancies, in safe order, each its own atomic commit + this log entry.
   refactor ("rebase is a rule, never merge, always fast forward"). Recorded in
   memory as `git-fast-forward-no-merge`.
 - **Verified:** no code change; behaviour file edit only.
+
+## Session 2 — 2026-07-23 — architecture refactor (feature/architecture)
+
+Branched `feature/architecture` off `main` (which was fast-forwarded from
+`feature/dweller-conformance` — never merge, always fast-forward). 16-commit
+plan approved: split `dweller.py` into a layered `src/time_dweller/` package
+(engine / state / entities / rendering / config / assets) with ruff+mypy+yapf+
+pytest-cov+hypothesis+pre-commit+CI, Python 3.12, pygame-ce, dataclass+TOML
+config, AssetRegistry. Strategy: `dweller.py` stays the import surface and
+re-exports from the package; it thins to a shim then is deleted at the
+cutover. Keystone is a `World` context object that absorbs the three mutable
+module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
+
+### Commit — Chore: Add packaging, tooling, and the package skeleton.
+- **What:** Recreated `.venv` with Python 3.12.13 (was 3.9.6). New
+  `pyproject.toml`: hatchling build backend, src-layout
+  (`packages = ["src/time_dweller"]`), runtime deps `pygame-ce>=2.5` + `rich`,
+  dev extras `pytest/pytest-cov/hypothesis/ruff/mypy/yapf/pre-commit`,
+  `requires-python = ">=3.12"`. Ruff lint-only (select E/F/W/I/UP/B/SIM/PIE/RUF,
+  ignore E501) with `dweller.py` + `tests/` excluded until the cutover. yapf
+  formatter configured 2-space (`indent_width=2`, `continuation_indent_width=2`,
+  `column_limit=99`). mypy strict on `time_dweller.*`, `dweller` set to
+  `follow_imports="skip"` (legacy untyped file imported by the `__main__`
+  stub), `pygame`/`pygame_ce` `ignore_missing_imports`. Added
+  `.pre-commit-config.yaml` (ruff check + yapf --diff + mypy + generic hooks,
+  all `language: system`, `dweller.py`/`tests/` excluded from the mutators)
+  and `.github/workflows/ci.yml` (3.12, `pip install -e .[dev]`, ruff + yapf +
+  mypy + pytest with dummy SDL drivers). Created `src/time_dweller/__init__.py`
+  + `__main__.py` (entry stub that adds the repo root to `sys.path` and calls
+  `dweller.main`; repoints to `time_dweller.main:main` at commit 12). Updated
+  `.gitignore` for build/cache artifacts. Updated `agent-architecture.md`
+  stack/deps/layout to the new reality.
+- **Why:** start of the long architecture refactor; lock the tooling + package
+  shape up front so every later commit lands into a gated, installable
+  package. Plan commit 1.
+- **Gotcha — ruff format can't do 2-space.** The plan assumed "ruff is the
+  formatter that honors 2-space indent." It does not: ruff's formatter is
+  black-compatible and forces 4-space (or tabs); there is no `indent-width`
+  field (confirmed empirically — `ruff format --diff` wanted to convert the
+  2-space `__main__.py` to 4-space). ruff *lint* is fine with 2-space (no
+  E111/E112 indent errors). Resolution, chosen by the user: **ruff for lint
+  only, yapf for formatting (2-space)**. So the gate is `ruff check` + `yapf
+  --diff`, NOT `ruff format`. Recorded in `agent-architecture.md` stack.
+- **Gotcha — mypy followed the `dweller` import.** `mypy src/time_dweller`
+  analyzed the legacy `dweller.py` (161 errors) because `__main__.py` imports
+  it; `exclude` only stops top-level targets, not followed imports. Fixed with
+  a `[[tool.mypy.overrides]] module = ["dweller"] follow_imports = "skip"`,
+  which makes `dweller.main` `Any` and clears the untyped-call errors.
+- **Gotcha — zsh globbed `.[dev]`.** `pip install -e .[dev]` failed with "no
+  matches found"; quote it as `pip install -e '.[dev]'`.
+- **Verified:** `pytest` 31 passed; `python -m time_dweller` boots to the menu
+  headless (music loads via the rich logger, no traceback); `ruff check .`
+  clean; `yapf --diff --recursive src/time_dweller` clean; `mypy
+  src/time_dweller` clean (2 files).

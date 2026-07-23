@@ -15,36 +15,58 @@ maintained project.
 
 ## Stack
 
-- **Python:** 3.9.6 (floor: 3.9+). venv at `./.venv/` (Python 3.9.6).
-- **Run model:** loose single-file script. Run via
-  `./.venv/bin/python dweller.py`. No `src/` package, no entry point, no
-  `pip install -e`. A lightweight `pyproject.toml` declares dev deps + pytest
-  config only.
+- **Python:** 3.12 (floor: >=3.12). venv at `./.venv/` (Python 3.12.13).
+- **Run model:** installable package, **src-layout**. Install via
+  `pip install -e '.[dev]'`; run via `python -m time_dweller` (a `time-dweller`
+  console script is declared once `time_dweller.main` exists). During the
+  architecture refactor `dweller.py` stays at the repo root as the legacy
+  import surface and `python -m time_dweller` delegates to `dweller.main`; it
+  is deleted at the cutover (commit 15).
+- **Tooling:** ruff (lint only — its formatter can't do the 2-space house
+  style), yapf (formatter, 2-space), mypy (strict on `time_dweller.*`),
+  pytest + pytest-cov + hypothesis, pre-commit, GitHub Actions CI. Gate:
+  `ruff check .`, `yapf --diff --recursive src/time_dweller`,
+  `mypy src/time_dweller`, `pytest`. `dweller.py` and `tests/` are excluded
+  from the lint/format/type gates until the cutover (they're rewritten then).
 - **README:** Markdown (`README.md`).
 
 ## Dependencies (locked)
 
 | dep          | version             | role                              |
 |--------------|---------------------|-----------------------------------|
-| pygame       | 2.6.1 (SDL 2.28.4)  | runtime — the game                |
+| pygame-ce    | 2.5.7 (SDL 2.32.10) | runtime — the game (drop-in for `pygame`; imports as `pygame`) |
 | rich         | 15.0.0              | runtime — logging renderer (house standard) |
-| pytest       | 8.4.2               | dev — test runner                 |
+| pytest       | 9.1.1               | dev — test runner                 |
+| pytest-cov   | 7.1.0               | dev — coverage gate (added at the cutover) |
+| hypothesis   | 6.161.0             | dev — property tests (added at the cutover) |
+| ruff         | 0.15.22             | dev — linter (lint only)          |
+| mypy         | 2.3.0               | dev — type checker (strict on the package) |
+| yapf          | 0.43.0              | dev — formatter (2-space house style) |
+| pre-commit   | 4.6.1               | dev — git hooks                   |
 
-stdlib in use: `random`, `math`, `json`, `os`.
+stdlib in use: `random`, `math`, `json`, `os`, `logging`, `sys`, `pathlib`,
+`tomllib` (3.12+), `importlib.resources` (asset loading, later).
 
 ## File layout
 
-- `dweller.py` — the game (canonical source, ~960 lines).
+- `src/time_dweller/` — the package (being built out commit-by-commit):
+  `__init__.py`, `__main__.py` (entry stub → `dweller.main` for now).
+- `dweller.py` — the game (legacy canonical source, ~1109 lines); remains the
+  import surface during the refactor, deleted at the cutover.
 - `dweller-ai-py` — minified code-golf variant of the same game (curiosity
   artifact, not canonical; do not edit as source).
 - `archives/` — older versions (alpha/beta/charlie/final-cut). **Gitignored.**
 - `agent/` — `agent-behaviour.md`, `agent-architecture.md` (this file),
   `agent-history.md`.
-- `tests/` — pytest suite.
-- `your_8bit_music.ogg` — music asset (committed).
-- `music_credittxt` — music credit/notes (committed).
+- `tests/` — pytest suite (logic + headless smoke boot).
+- `your_8bit_music.ogg` — music asset (committed; moves into
+  `src/time_dweller/assets/music/` at the assets commit).
+- `music_credittxt` — music credit/notes (committed; moves into
+  `src/time_dweller/assets/text/`).
 - `time_dweller_leaderboard.json`, `time_dweller_last_player.json` — runtime
   state. **Gitignored** (regenerated on first run; no seed shipped).
+- `.github/workflows/ci.yml`, `.pre-commit-config.yaml`, `pyproject.toml` —
+  tooling.
 
 ## Architecture of `dweller.py`
 

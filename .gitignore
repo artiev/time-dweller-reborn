@@ -8,3 +8,14 @@ time_dweller_last_player.json
 # Python / pytest artifacts
 __pycache__/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Build / packaging artifacts
+build/
+dist/
+*.egg-info/
+src/*.egg-info/
