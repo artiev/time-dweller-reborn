@@ -444,3 +444,30 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   test still reading that global).
 - **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy src/time_dweller`
   clean (10 files); `pytest` 31 passed; headless `python -m time_dweller` boots.
+
+### Commit — Refactor: Migrate dt to world.dt.
+- **What:** `RippleParticle.update` now reads `self.world.dt` instead of the
+  module global `dt`. `main()` sets `world.dt = dt` each frame (right after
+  the `clock.tick`/clamp), mirroring the local into the World. Removed the
+  `dt` global: dropped `dt` from `main()`'s `global` declaration and removed
+  the `dt = 0` global init (the per-frame `dt` is now a plain `main()` local,
+  set at the top of the loop). `conftest` no longer sets `_dweller.dt`; it sets
+  `_dweller._world.dt = 1.0 / FPS` instead (the mirror), and the docstring
+  was updated.
+- **Why:** plan commit 7 — first of the three global→World migrations. `dt`
+  was the smallest (only one module-global read: `RippleParticle.update`).
+- **Gotcha — `dt` was both a global and a `main()` local:** the per-frame
+  `dt` (`clock.tick(FPS)/1000.0`) is used directly in `main()` for the spawn-
+  rate/spawn-timer math (lines 681/683), so it stays a `main()` local; only
+  the *module-global* `dt` (read by `RippleParticle.update`) is removed. After
+  dropping `dt` from the `global` declaration, the `dt = 0` line became a
+  dead local init (overwritten in the loop before any read), so it was removed
+  too.
+- **Gotcha — no test reads `dweller.dt`:** only `conftest` set it, and no test
+  calls `RippleParticle.update` directly (ripples spawn during gameplay, which
+  the unit tests never enter; the smoke boot only reaches the menu). So
+  `_world.dt`'s value is never observed by the suite — setting it in conftest
+  is belt-and-braces for any future ripple test.
+- **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy src/time_dweller`
+  clean (10 files); `pytest` 31 passed; headless `python -m time_dweller` boots;
+  no `dweller.dt` references remain anywhere.

@@ -422,7 +422,7 @@ class RippleParticle(pygame.sprite.Sprite):
     """Expand the ripple, fade it, and kill self at max radius or lifespan."""
     elapsed_ms = pygame.time.get_ticks() - self.spawn_time_ms
     if elapsed_ms > self.lifespan_ms or self.current_radius >= self.max_radius: self.kill(); return
-    self.current_radius += self.expand_speed * (FPS * dt) 
+    self.current_radius += self.expand_speed * (FPS * self.world.dt)
     self.current_radius = min(self.current_radius, self.max_radius)
     life_ratio = elapsed_ms / self.lifespan_ms
     alpha = int(self.initial_alpha * (1 - life_ratio) * (1 - (self.current_radius / self.max_radius)**2 ))
@@ -436,7 +436,7 @@ class RippleParticle(pygame.sprite.Sprite):
 
 def main():
   """Run the Time Dweller game: init, state machine, and main loop."""
-  global current_enemy_speed_factor, current_game_map_data, dt
+  global current_enemy_speed_factor, current_game_map_data
   # --- Pygame Initialization ---
   configure_logging()
   try:
@@ -451,7 +451,6 @@ def main():
   pygame.display.set_caption(GAME_TITLE)
   clock = pygame.time.Clock()
   world = World()
-  dt = 0
 
   # --- Game Variables ---
   game_state = STATE_MENU
@@ -506,8 +505,9 @@ def main():
     # --- Main Game Loop ---
   running = True
   while running:
-    dt = clock.tick(FPS) / 1000.0 
-    if dt == 0: dt = 1/FPS 
+    dt = clock.tick(FPS) / 1000.0
+    if dt == 0: dt = 1/FPS
+    world.dt = dt
 
     current_time_ms = pygame.time.get_ticks()
     mouse_pos = pygame.mouse.get_pos()
