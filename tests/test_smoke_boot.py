@@ -1,10 +1,12 @@
 """Headless smoke-boot test: runs dweller.py for real as a subprocess under
 SDL dummy drivers and confirms it initialises and ticks the main loop without
-crashing. We can't drive its event loop from outside (it has no ``__main__``
-guard and only exits on a QUIT event), so we start it, give it time to boot
-and run frames, then assert it was still alive (i.e. it didn't crash on init)
-and produced no traceback on stderr. We started the process, so we terminate
-it for cleanup.
+crashing. dweller.py now guards its execution behind ``if __name__ ==
+"__main__": main()``, so importing it (as the unit tests do) won't start the
+game -- this test launches it as a script instead. We can't drive its event
+loop from outside (it only exits on a QUIT event), so we start it, give it
+time to boot and run frames, then assert it was still alive (i.e. it didn't
+crash on init) and produced no traceback on stderr. We started the process,
+so we terminate it for cleanup.
 """
 
 import os

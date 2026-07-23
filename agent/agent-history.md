@@ -150,3 +150,27 @@ discrepancies, in safe order, each its own atomic commit + this log entry.
   (the `__main__` guard) will replace the exec-head hack with a direct import.
 - **Verified:** `ast.parse` OK; `pytest` 31 passed (incl. headless smoke boot,
   which exercises the real `configure_logging` + music logging path).
+### Commit — Refactor: Guard dweller.py execution behind __main__.
+- **What:** Wrapped the execution section of dweller.py (from the `# --- Pygame
+  Initialization ---` divider through EOF — pygame preflight, state setup, the
+  state machine, music loading, and the main loop) in a `def main():` function,
+  declaring `global current_enemy_speed_factor, current_game_map_data, dt` as
+  its first line (those three module globals are assigned in `main()` and read
+  by entity methods), re-indented the block by +4 spaces, and appended
+  `if __name__ == "__main__": main()`. Rewrote `tests/conftest.py` to drop the
+  exec-head hack and `import dweller as _dweller` directly (now safe because
+  execution is guarded), then converted the three logic test files from
+  `dweller["X"]` dict access to `dweller.X` attribute access (the fixture now
+  returns the module object, not a namespace dict). Updated the smoke-boot test
+  docstring (the `__main__` guard is exactly why the subprocess launch still
+  works while a plain import no longer starts the game).
+- **Why:** behaviour §3 wants importable, side-effect-free modules; a script
+  that runs the game on import can't be unit-tested directly. Discrepancy #6.
+- **Gotcha:** `main()` reads/writes three module globals that the class methods
+  also reference (`current_enemy_speed_factor`, `current_game_map_data`, `dt`),
+  so it must `global`-declare them or `main()` would create locals and the
+  methods would read stale module-level values. The `dweller` fixture has to
+  re-inject those three globals itself, since they're normally set inside
+  `main()` which the tests never call.
+- **Verified:** `ast.parse` OK; `pytest` 31 passed (logic + headless smoke
+  boot — the smoke boot exercises the real `main()` path via subprocess).

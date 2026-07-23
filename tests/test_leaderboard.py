@@ -9,33 +9,33 @@ import json
 
 
 def test_load_leaderboard_missing_file_returns_empty(dweller, isolated_cwd):
-  load = dweller["load_leaderboard"]
+  load = dweller.load_leaderboard
   assert load() == []
 
 
 def test_save_then_load_roundtrip(dweller, isolated_cwd):
-  load, save = dweller["load_leaderboard"], dweller["save_leaderboard"]
+  load, save = dweller.load_leaderboard, dweller.save_leaderboard
   data = [{"name": "ada", "score": 120}, {"name": "bob", "score": 90}]
   save(data)
   assert load() == data
 
 
 def test_save_writes_valid_json(dweller, isolated_cwd):
-  save = dweller["save_leaderboard"]
+  save = dweller.save_leaderboard
   save([{"name": "ada", "score": 120}])
-  with open(dweller["LEADERBOARD_FILE"]) as f:
+  with open(dweller.LEADERBOARD_FILE) as f:
     assert json.load(f) == [{"name": "ada", "score": 120}]
 
 
 def test_load_leaderboard_tolerates_corrupt_file(dweller, isolated_cwd):
-  load = dweller["load_leaderboard"]
-  with open(dweller["LEADERBOARD_FILE"], "w") as f:
+  load = dweller.load_leaderboard
+  with open(dweller.LEADERBOARD_FILE, "w") as f:
     f.write("{not valid json")
   assert load() == []
 
 
 def test_add_score_sorts_descending(dweller):
-  add = dweller["add_score_to_leaderboard"]
+  add = dweller.add_score_to_leaderboard
   board = []
   add("a", 10, board)
   add("b", 50, board)
@@ -45,7 +45,7 @@ def test_add_score_sorts_descending(dweller):
 
 
 def test_add_score_returns_top_5_slice(dweller):
-  add = dweller["add_score_to_leaderboard"]
+  add = dweller.add_score_to_leaderboard
   board = []
   for i in range(8):
     top = add(f"p{i}", i * 10, board)
@@ -59,7 +59,7 @@ def test_add_score_returns_top_5_slice(dweller):
 
 
 def test_add_score_drops_low_score_from_returned_top_5(dweller):
-  add = dweller["add_score_to_leaderboard"]
+  add = dweller.add_score_to_leaderboard
   board = [{"name": "x", "score": 100}, {"name": "y", "score": 90},
            {"name": "z", "score": 80}, {"name": "w", "score": 70},
            {"name": "v", "score": 60}]
@@ -73,17 +73,17 @@ def test_add_score_drops_low_score_from_returned_top_5(dweller):
 
 
 def test_load_last_player_name_missing_returns_empty(dweller, isolated_cwd):
-  assert dweller["load_last_player_name"]() == ""
+  assert dweller.load_last_player_name() == ""
 
 
 def test_save_then_load_last_player_name(dweller, isolated_cwd):
-  save, load = dweller["save_last_player_name"], dweller["load_last_player_name"]
+  save, load = dweller.save_last_player_name, dweller.load_last_player_name
   save("rocket")
   assert load() == "rocket"
 
 
 def test_save_last_player_name_writes_expected_shape(dweller, isolated_cwd):
-  save = dweller["save_last_player_name"]
+  save = dweller.save_last_player_name
   save("rocket")
-  with open(dweller["LAST_PLAYER_FILE"]) as f:
+  with open(dweller.LAST_PLAYER_FILE) as f:
     assert json.load(f) == {"last_name": "rocket"}
