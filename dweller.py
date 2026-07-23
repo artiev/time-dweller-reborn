@@ -30,42 +30,12 @@ from time_dweller.config import *  # noqa: F401,F403  (facade re-export)
 
 
 # --- Helper Functions ---
-def draw_text_menu_item(surface, text, x, y, size, color, is_active, is_centered=False, background_color=BLACK, background_alpha=MENU_BACKGROUND_ALPHA):
-  """Draws a menu item, highlighting if active, and returns its collision rectangle."""
-  prefix = "> " if is_active else "  "
-  final_text = prefix + text
-  final_color = MENU_HIGHLIGHT_COLOR if is_active else color
-  font = pygame.font.Font(None, size)
-  text_surf = font.render(final_text, True, final_color)
-  text_rect = text_surf.get_rect() 
-  if is_centered: text_rect.center = (x, y)
-  else: text_rect.topleft = (x, y) 
-  bg_rect_inflated = text_rect.inflate(10, 5) 
-  if background_color:
-    bg_surface = pygame.Surface(bg_rect_inflated.size, pygame.SRCALPHA)
-    bg_surface.fill((*background_color[:3], background_alpha)) 
-    surface.blit(bg_surface, bg_rect_inflated.topleft)
-  surface.blit(text_surf, text_rect)
-  return text_rect 
-
-def draw_text(surface, text, size, x, y, color=WHITE, font_name=None, center_aligned=False, rect_background=None):
-  """Renders and draws general text onto a given surface."""
-  if font_name: font = pygame.font.Font(font_name, size)
-  else: font = pygame.font.Font(None, size)
-  text_surface = font.render(text, True, color)
-  text_rect = text_surface.get_rect()
-  if center_aligned: text_rect.center = (x, y)
-  else: text_rect.topleft = (x, y)
-  if rect_background:
-    bg_rect = text_rect.inflate(8, 4) 
-    if len(rect_background) == 4: 
-      bg_surface = pygame.Surface(bg_rect.size, pygame.SRCALPHA)
-      bg_surface.fill(rect_background)
-      surface.blit(bg_surface, bg_rect.topleft)
-    else: 
-      pygame.draw.rect(surface, rect_background, bg_rect)
-  surface.blit(text_surface, text_rect)
-  return text_rect
+# Text rendering (draw_text, draw_text_menu_item) lives in
+# time_dweller.rendering.text; re-exported here so dweller.py stays the import
+# surface during the refactor.
+from time_dweller.rendering.text import (  # noqa: F401  (facade re-export)
+  draw_text, draw_text_menu_item,
+)
 
   # --- Data Handling Functions ---
 # Persistence (leaderboard + last-player name, atomic JSON writes) lives in
@@ -77,98 +47,13 @@ from time_dweller.persistence import (  # noqa: F401  (facade re-export)
 )
 
     # --- Map Generation and Drawing ---
-def generate_map_data():
-  """Build and return a random biome grid of grass, sand, and water patches."""
-  map_data = [[BIOME_GRASSLAND for _ in range(MAP_WIDTH_TILES)] for _ in range(MAP_HEIGHT_TILES)]
-  num_patches = int(20 * (SCREEN_WIDTH/800)) 
-  for _ in range(num_patches):
-    biome = random.choice([BIOME_SAND, BIOME_WATER, BIOME_GRASSLAND, BIOME_GRASSLAND, BIOME_GRASSLAND])
-    patch_size_x = random.randint(3, MAP_WIDTH_TILES // 3)
-    patch_size_y = random.randint(3, MAP_HEIGHT_TILES // 3)
-    start_x = random.randint(0, MAP_WIDTH_TILES - patch_size_x)
-    start_y = random.randint(0, MAP_HEIGHT_TILES - patch_size_y)
-    for r in range(start_y, start_y + patch_size_y):
-      for c in range(start_x, start_x + patch_size_x):
-        if 0 <= r < MAP_HEIGHT_TILES and 0 <= c < MAP_WIDTH_TILES:
-          map_data[r][c] = biome
-  return map_data
-def get_tile_biome(x, y, map_data):
-  """Return the biome code at world coord (x, y), clamped to the grid edges."""
-  tile_x = int(x // TILE_SIZE); tile_y = int(y // TILE_SIZE)
-  tile_x = max(0, min(tile_x, MAP_WIDTH_TILES - 1))
-  tile_y = max(0, min(tile_y, MAP_HEIGHT_TILES - 1))
-  return map_data[tile_y][tile_x]
-
-def draw_map_on_surface(surface, map_data):
-  """Draws the biome map with static procedural textures and edge blending."""
-  edge_blend_width = TILE_SIZE // 6 
-  for row_index, row in enumerate(map_data):
-    for col_index, biome_type in enumerate(row):
-      tile_rect = pygame.Rect(col_index * TILE_SIZE, row_index * TILE_SIZE, TILE_SIZE, TILE_SIZE)
-      base_color = BIOME_COLORS.get(biome_type, BLACK)
-      pygame.draw.rect(surface, base_color, tile_rect)
-      random.seed(row_index * MAP_WIDTH_TILES + col_index + len(map_data)) 
-      if biome_type == BIOME_GRASSLAND:
-        for _ in range(5): 
-          speckle_x = tile_rect.x + random.randint(0, TILE_SIZE - 2)
-          speckle_y = tile_rect.y + random.randint(0, TILE_SIZE - 2)
-          pygame.draw.rect(surface, GRASS_DETAIL_COLOR, (speckle_x, speckle_y, 2, 2))
-      elif biome_type == BIOME_SAND:
-        for i in range(2): 
-          start_y_offset = random.randint(TILE_SIZE // 4, TILE_SIZE * 3 // 4)
-          pygame.draw.line(surface, SAND_DETAIL_COLOR, 
-                           (tile_rect.left, tile_rect.top + start_y_offset + math.sin(col_index*0.5+i*math.pi)*3), 
-                           (tile_rect.right, tile_rect.top + start_y_offset + math.sin(col_index*0.5+i*math.pi+1)*3), 1)
-      elif biome_type == BIOME_WATER:
-        for _ in range(2): 
-          circle_radius = random.randint(TILE_SIZE // 8, TILE_SIZE // 4)
-          circle_x = tile_rect.centerx + random.randint(-TILE_SIZE // 4, TILE_SIZE // 4)
-          circle_y = tile_rect.centery + random.randint(-TILE_SIZE // 4, TILE_SIZE // 4)
-          temp_surf = pygame.Surface((circle_radius*2, circle_radius*2), pygame.SRCALPHA)
-          pygame.draw.circle(temp_surf, WATER_DETAIL_COLOR, (circle_radius, circle_radius), circle_radius)
-          surface.blit(temp_surf, (circle_x - circle_radius, circle_y - circle_radius))
-      if col_index + 1 < MAP_WIDTH_TILES and map_data[row_index][col_index + 1] != biome_type:
-        neighbor_color = BIOME_COLORS.get(map_data[row_index][col_index+1], BLACK)
-        blend_surf = pygame.Surface((edge_blend_width, TILE_SIZE), pygame.SRCALPHA)
-        blend_surf.fill((*neighbor_color[:3], 100)) 
-        surface.blit(blend_surf, (tile_rect.right - edge_blend_width, tile_rect.top))
-      if col_index > 0 and map_data[row_index][col_index - 1] != biome_type:
-        neighbor_color = BIOME_COLORS.get(map_data[row_index][col_index-1], BLACK)
-        blend_surf = pygame.Surface((edge_blend_width, TILE_SIZE), pygame.SRCALPHA)
-        blend_surf.fill((*neighbor_color[:3], 100))
-        surface.blit(blend_surf, (tile_rect.left, tile_rect.top))
-      if row_index + 1 < MAP_HEIGHT_TILES and map_data[row_index + 1][col_index] != biome_type:
-        neighbor_color = BIOME_COLORS.get(map_data[row_index+1][col_index], BLACK)
-        blend_surf = pygame.Surface((TILE_SIZE, edge_blend_width), pygame.SRCALPHA)
-        blend_surf.fill((*neighbor_color[:3], 100))
-        surface.blit(blend_surf, (tile_rect.left, tile_rect.bottom - edge_blend_width))
-      if row_index > 0 and map_data[row_index - 1][col_index] != biome_type:
-        neighbor_color = BIOME_COLORS.get(map_data[row_index-1][col_index], BLACK)
-        blend_surf = pygame.Surface((TILE_SIZE, edge_blend_width), pygame.SRCALPHA)
-        blend_surf.fill((*neighbor_color[:3], 100))
-        surface.blit(blend_surf, (tile_rect.left, tile_rect.top))
-  random.seed() 
-
-  # --- Health Bar Drawing ---
-def draw_health_bar(surface, current_hp, max_hp, x, y, width, height, outline_color=GRAY, show_text=False, text_color=WHITE, text_font_size=UI_PLAYER_HEALTH_TEXT_SIZE):
-  """Draw a colour-coded health bar (green/yellow/red) with optional text."""
-  if current_hp < 0: current_hp = 0
-  fill_ratio = current_hp / max_hp
-  fill_width = int(width * fill_ratio)
-  outline_rect = pygame.Rect(x, y, width, height)
-  fill_rect = pygame.Rect(x, y, fill_width, height)
-  if fill_ratio > 0.6: bar_color = GREEN
-  elif fill_ratio > 0.3: bar_color = YELLOW
-  else: bar_color = RED
-  pygame.draw.rect(surface, DARK_RED, outline_rect)
-  pygame.draw.rect(surface, bar_color, fill_rect)
-  pygame.draw.rect(surface, outline_color, outline_rect, 2)
-  if show_text:
-    hp_text = f"{current_hp} / {max_hp}"
-    font = pygame.font.Font(None, text_font_size)
-    text_surf = font.render(hp_text, True, text_color)
-    text_rect = text_surf.get_rect(center=outline_rect.center)
-    surface.blit(text_surf, text_rect)
+# Map generation/lookup/drawing lives in time_dweller.rendering.map; the HUD
+# health bar in time_dweller.rendering.hud. Re-exported here so dweller.py
+# stays the import surface during the refactor.
+from time_dweller.rendering.hud import draw_health_bar  # noqa: F401  (facade)
+from time_dweller.rendering.map import (  # noqa: F401  (facade re-export)
+  draw_map_on_surface, generate_map_data, get_tile_biome,
+)
 
     # --- Classes ---
 class Player(pygame.sprite.Sprite):

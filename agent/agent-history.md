@@ -355,3 +355,44 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
 - **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy
   src/time_dweller` clean (5 files); `pytest` 31 passed (incl. the leaderboard
   roundtrip/corrupt-file/sort tests); headless `python -m time_dweller` boots.
+
+### Commit — Refactor: Extract rendering into time_dweller.rendering.
+- **What:** Split the three rendering concerns out of `dweller.py` into a new
+  `src/time_dweller/rendering/` subpackage:
+  - `text.py` — `draw_text`, `draw_text_menu_item`.
+  - `map.py` — `generate_map_data`, `get_tile_biome`, `draw_map_on_surface`
+    (with a `MapData = list[list[int]]` alias).
+  - `hud.py` — `draw_health_bar`.
+  - `__init__.py` re-exports all six names with an `__all__`.
+  All fully type-annotated for strict mypy; constants imported from
+  `time_dweller.config` (no back-imports). `dweller.py` re-exports the six
+  names via explicit named imports (text from `rendering.text`, map trio from
+  `rendering.map`, hud from `rendering.hud`). Function signatures are
+  unchanged, so every call site in `main()` and the map tests keep working.
+  `math`/`random` stay imported in `dweller.py` (entities + main loop still
+  use them).
+- **Why:** plan commit 5. Rendering depends only on config constants, so it
+  extracts cleanly after persistence. This is the first *subpackage* and the
+  first module that mutates the global RNG (flagged, see below).
+- **Gotcha — `draw_map_on_surface` global-RNG mutation (flagged, not fixed):**
+  the function reseeds the *global* `random` stream per tile
+  (`random.seed(row*W + col + len(map))`) so the procedural textures are
+  deterministic, then calls `random.seed()` at the end to re-randomise.
+  Mutating the global RNG from a draw function couples rendering to game RNG
+  and makes draw order observable. A `# TODO` was added rather than fixing it
+  — switching to a local `random.Random` would change the per-tile textures
+  (a visible regression), so it's deferred to a follow-up pass.
+- **Gotcha — ruff modernisations applied:** `SIM108` (the `if font_name: …
+  else: …` font selection → ternary), `I001` (import sorting), `W292` (trailing
+  newlines). yapf then reformatted the multi-name imports to one-per-line and
+  reflowed a few long `pygame.draw.line`/`circle` calls. All behavior-
+  preserving.
+- **Gotcha — pygame is `Any` under mypy:** with `ignore_missing_imports` on
+  pygame, `pygame.Surface`/`pygame.Rect`/`pygame.font.Font` are all `Any`, so
+  the rendering functions type-check trivially at the pygame boundary (return
+  type `pygame.Rect` is `Any`, so `warn_return_any` doesn't fire). The
+  non-pygame parts (loops, `math.sin`, colour tuples) are plain Python and
+  annotated normally.
+- **Verified:** `ruff check .` clean; `yapf --diff` clean; `mypy src/time_dweller`
+  clean (9 files); `pytest` 31 passed (incl. map gen/lookup tests);
+  headless `python -m time_dweller` boots.
