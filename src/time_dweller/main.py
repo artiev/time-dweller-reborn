@@ -14,7 +14,14 @@ import sys
 
 import pygame
 
-from time_dweller.config import GAME_TITLE, MUSIC_FILE, SCREEN_HEIGHT, SCREEN_WIDTH
+from time_dweller.config import (
+  CONFIG_FILE,
+  GAME_TITLE,
+  MUSIC_FILE,
+  SCREEN_HEIGHT,
+  SCREEN_WIDTH,
+  Settings,
+)
 from time_dweller.engine import GameLoop
 from time_dweller.entities import Player
 from time_dweller.log import _log_audio, configure_logging
@@ -41,7 +48,11 @@ def main() -> None:
   screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
   pygame.display.set_caption(GAME_TITLE)
   clock = pygame.time.Clock()
-  world = World()
+  # Load the user-editable runtime settings from a cwd-relative config.toml;
+  # Settings.load falls back to the dataclass defaults when the file is missing
+  # (e.g. in a clean cwd / the smoke boot) or unparseable. Held on the World
+  # keystone; entities still read the raw constants for now (staged wiring).
+  world = World(settings=Settings.load(CONFIG_FILE))
 
   # The cross-state shared state (world, player, leaderboard, player name)
   # rides FSMContext; per-state UI locals live on the state objects.

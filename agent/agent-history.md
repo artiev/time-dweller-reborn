@@ -823,3 +823,61 @@ module globals (`dt`, `current_game_map_data`, `current_enemy_speed_factor`).
   game_over -> menu -> exit with no crash, fresh round started, death score
   saved, loop stops on Exit, time banked -- then deleted. ``pre-commit run``
   on staged files passes.
+
+## Commit 13 — `config.toml` + `Settings`/`Palette` TOML loading
+
+- **What:** Added typed, TOML-loadable wrappers around the user-tunable subset
+  of the raw constants in ``src/time_dweller/config.py``: a ``Palette``
+  dataclass (the RGB(A) colours) and a ``Settings`` dataclass (screen + gameplay
+  tuning + a nested ``palette``), both subclassing a small ``_TomlDataclass``
+  mixin that provides ``to_dict`` (``dataclasses.asdict``) and ``from_dict``
+  (per-field default fallback + list→tuple coercion for colours + recursion
+  into the nested palette). ``Settings.load(path)`` reads a cwd-relative
+  ``config.toml`` via ``tomllib`` and falls back to the defaults on a missing
+  file (``OSError``) or a parse error (``tomllib.TOMLDecodeError``); a partial
+  file only overrides the keys it lists. Shipped a sample ``config.toml`` at
+  the repo root (defaults, documenting the format). ``World`` gained a
+  ``settings: Settings`` field and ``main()`` loads it
+  (``World(settings=Settings.load(CONFIG_FILE))``).
+- **Why:** The plan put ``Settings``/``Palette`` at commit 6, but commit 6 as
+  executed only added the raw ``World`` keystone (the dataclasses were
+  deferred). This commit lands them together with the TOML loader (the
+  plan's commit-13 scope), so config is typed and round-trippable. The raw
+  constants stay the single source of truth: entities still read them off
+  ``time_dweller.config``, so ``world.settings`` is *staged wiring* — held on
+  the keystone per the architecture target but not yet consumed. Wiring
+  entities to ``world.settings`` (so ``config.toml`` actually affects
+  gameplay) is an explicit follow-up, not in the 16-commit plan.
+- **Gotcha — helper imports underscore-aliased to keep the facade clean:**
+  ``dweller.py`` does ``from time_dweller.config import *``; the dataclass/TOML
+  helpers (``dataclasses``, ``tomllib``, ``dataclass``, ``field``, ``cast``,
+  ``TypeVar``, ``Any``) are imported as ``_dataclasses``/``_tomllib``/``_dataclass``
+  /``_field``/``_cast``/``_TypeVar``/``_Any`` so only the constants +
+  ``Settings``/``Palette``/``CONFIG_FILE`` are re-exported.
+- **Gotcha — ``from __future__ import annotations`` for the self-reference:**
+  ``Settings.load`` is annotated ``-> Settings`` inside the ``Settings`` body;
+  the future import makes that a lazy string (fixes ruff F821). The dataclass
+  field annotations (``tuple[int, ...]`` etc.) resolve fine as strings.
+- **Gotcha — ``_TomlDataclass`` is itself a (field-less) ``@dataclass``:** that
+  is what makes mypy accept ``dataclasses.asdict(self)`` and
+  ``dataclasses.fields(cls)`` (they require a ``DataclassInstance``); the
+  subclass dataclasses inherit nothing and add their own fields.
+- **Gotcha — colours are ``tuple[int, ...]`` and TOML arrays decode as
+  lists:** ``_coerce`` flips lists back to tuples when the default is a tuple,
+  so ``[255,0,0]`` in ``config.toml`` loads as ``(255,0,0)`` and the
+  ``from_dict(to_dict(s)) == s`` round-trip holds (``asdict`` preserves
+  tuples).
+- **Gotcha — config.toml is flat for scalars, ``[palette]`` table for
+  colours:** ``from_dict`` only recurses one level (the nested-dataclass
+  branch), so scalar keys must be top-level; only the ``palette`` field uses a
+  TOML table.
+- **Verified:** ``ruff check`` (package + the explicitly-passed
+  ``tests/test_settings.py``, which bypasses ``extend-exclude``) clean;
+  ``yapf`` clean; ``mypy src/time_dweller`` clean (19 files); ``pytest`` 43
+  passed (36 prior + 7 new: missing-file/corrupt-file defaults, override +
+  default-preservation, defaults round-trip, and three hypothesis properties —
+  int-override-or-default, int-override round-trip, palette round-trip); the
+  subprocess smoke boot (cwd=tmp_path, no ``config.toml`` → defaults) passes;
+  a manual headless ``python -m time_dweller`` from the repo root (where
+  ``config.toml`` is present and loaded) boots clean with no stderr.
+  ``pre-commit run`` on staged files passes.

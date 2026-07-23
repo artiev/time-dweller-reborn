@@ -31,6 +31,7 @@ from time_dweller.config import (
   INITIAL_ENEMY_SPAWN_INTERVAL_FRAMES,
   POWERUP_SPAWN_MAX_INTERVAL_MS,
   POWERUP_SPAWN_MIN_INTERVAL_MS,
+  Settings,
 )
 from time_dweller.rendering.map import MapData, generate_map_data
 
@@ -50,6 +51,11 @@ class World:
   dt: float = 0.0
   map_data: MapData = field(default_factory=generate_map_data)
   enemy_speed_factor: float = 1.0
+  # User-tunable runtime settings loaded from config.toml (commit 13). Held on
+  # the keystone per the architecture target; entities still read the raw
+  # config constants for now, so this is staged wiring -- a follow-up points
+  # them at `world.settings`.
+  settings: Settings = field(default_factory=Settings)
 
   # All eight sprite groups (full ownership as of commit 11a). The three that
   # Player/Enemy update spawn particles into (all_sprites/dust_particles/

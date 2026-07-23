@@ -1,0 +1,22 @@
+# Time Dweller -- user-editable runtime config (cwd-relative).
+#
+# Every key is optional: values left out fall back to the dataclass defaults in
+# src/time_dweller/config.py. This file ships the defaults so it documents the
+# format -- edit values here to tune the game. Scalar keys are flat (no tables
+# except [palette]); colours are TOML arrays of ints (RGB or RGBA).
+#
+# NOTE (commit 13): the file is recognised and loaded into World.settings, but
+# entities still read the raw constants, so edits do not yet affect gameplay.
+# Wiring entities to consume world.settings is a follow-up.
+
+screen_width = 1200
+screen_height = 800
+fps = 60
+player_max_health = 5
+enemy_original_speed = 1.5
+max_enemies = 15
+bullet_speed = 15
+
+[palette]
+white = [255, 255, 255]
+red = [255, 0, 0]

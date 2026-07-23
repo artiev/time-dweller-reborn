@@ -6,6 +6,20 @@ re-exports them during the refactor, and a later commit wraps the tuning
 subset into typed ``Settings``/``Palette`` dataclasses loaded from TOML.
 """
 
+# Underscore-aliased so `from time_dweller.config import *` (the facade
+# re-export in dweller.py) only surfaces the constants + Settings/Palette, not
+# these helpers.
+from __future__ import annotations
+
+import dataclasses as _dataclasses
+import tomllib as _tomllib
+from dataclasses import MISSING as _MISSING
+from dataclasses import dataclass as _dataclass
+from dataclasses import field as _field
+from typing import Any as _Any
+from typing import TypeVar as _TypeVar
+from typing import cast as _cast
+
 # Screen and game settings
 SCREEN_WIDTH = 1200
 SCREEN_HEIGHT = 800
@@ -135,3 +149,175 @@ MENU_ITEM_SPACING = 60
 MENU_TEXT_COLOR = WHITE
 MENU_HIGHLIGHT_COLOR = GREEN
 MENU_BACKGROUND_ALPHA = 128
+
+# ---------------------------------------------------------------------------
+# Typed, TOML-loadable wrappers around the tuning + palette (commit 13).
+# ---------------------------------------------------------------------------
+# The raw constants above remain the single source of truth during the
+# refactor: every module still reads them off `time_dweller.config`. Settings
+# and Palette wrap the user-tunable subset as typed dataclasses loaded from a
+# cwd-relative config.toml via tomllib; `Settings.load` falls back to the
+# dataclass defaults when the file is missing or unparseable. main() loads
+# Settings into `world.settings` (the keystone holds it, per the architecture
+# target), but entities still read the raw constants for now -- wiring them to
+# consume `world.settings` is a follow-up, so edits to config.toml do not yet
+# affect gameplay.
+
+CONFIG_FILE = "config.toml"
+
+
+def _field_default(f: _dataclasses.Field[_Any]) -> _Any:
+  """The default value for a dataclass field (plain default or factory result)."""
+  if f.default is not _MISSING:
+    return f.default
+  if f.default_factory is not _MISSING:
+    return f.default_factory()
+  return None
+
+
+def _coerce(default: _Any, value: _Any) -> _Any:
+  """Coerce a TOML-decoded value to the field's type when needed.
+
+  TOML arrays decode as lists, but the colour fields are tuples -- flip lists
+  back to tuples when the default is a tuple."""
+  if isinstance(default, tuple) and isinstance(value, list):
+    return tuple(value)
+  return value
+
+
+_T = _TypeVar("_T", bound="_TomlDataclass")
+
+
+@_dataclass
+class _TomlDataclass:
+  """Mixin adding dict (de)serialisation to a flat (or single-nested) dataclass.
+
+  ``to_dict`` deep-copies via :func:`dataclasses.asdict` (tuples preserved).
+  ``from_dict`` falls back to each field's default for missing keys (so a
+  partial file only overrides the keys it lists) and recurses into nested
+  dataclass fields (e.g. ``Settings.palette``) via that type's ``from_dict``.
+  """
+
+  def to_dict(self) -> dict[str, _Any]:
+    return _dataclasses.asdict(self)
+
+  @classmethod
+  def from_dict(cls: type[_T], data: dict[str, _Any] | None) -> _T:
+    data = data or {}
+    kwargs: dict[str, _Any] = {}
+    for f in _dataclasses.fields(cls):
+      default = _field_default(f)
+      if _dataclasses.is_dataclass(default):
+        nested = _cast(type[_TomlDataclass], type(default))
+        kwargs[f.name] = nested.from_dict(data.get(f.name) or {})
+      else:
+        kwargs[f.name] = _coerce(default, data.get(f.name, default))
+    return cls(**kwargs)
+
+
+@_dataclass
+class Palette(_TomlDataclass):
+  """The colour palette (RGB(A) tuples), TOML-loadable."""
+
+  white: tuple[int, ...] = WHITE
+  black: tuple[int, ...] = BLACK
+  red: tuple[int, ...] = RED
+  dark_red: tuple[int, ...] = DARK_RED
+  orange: tuple[int, ...] = ORANGE
+  yellow: tuple[int, ...] = YELLOW
+  green: tuple[int, ...] = GREEN
+  dark_green: tuple[int, ...] = DARK_GREEN
+  blue: tuple[int, ...] = BLUE
+  light_blue: tuple[int, ...] = LIGHT_BLUE
+  gray: tuple[int, ...] = GRAY
+  sand_dust: tuple[int, ...] = SAND_DUST_COLOR
+  water_ripple: tuple[int, ...] = WATER_RIPPLE_COLOR
+  powerup_glow: tuple[int, ...] = POWERUP_GLOW_COLOR
+  grass_detail: tuple[int, ...] = GRASS_DETAIL_COLOR
+  sand_detail: tuple[int, ...] = SAND_DETAIL_COLOR
+  water_detail: tuple[int, ...] = WATER_DETAIL_COLOR
+  menu_text: tuple[int, ...] = MENU_TEXT_COLOR
+  menu_highlight: tuple[int, ...] = MENU_HIGHLIGHT_COLOR
+
+
+@_dataclass
+class Settings(_TomlDataclass):
+  """The user-tunable runtime settings (screen, gameplay tuning, palette).
+
+  Defaults mirror the raw constants in this module; :meth:`load` overrides them
+  from a cwd-relative config.toml, falling back to defaults on a missing or
+  unparseable file."""
+
+  screen_width: int = SCREEN_WIDTH
+  screen_height: int = SCREEN_HEIGHT
+  fps: int = FPS
+  game_title: str = GAME_TITLE
+
+  player_radius: int = PLAYER_RADIUS
+  player_original_speed: int = PLAYER_ORIGINAL_SPEED
+  player_max_health: int = PLAYER_MAX_HEALTH
+  initial_player_shots_per_second: float = INITIAL_PLAYER_SHOTS_PER_SECOND
+  player_base_bullet_spread_degrees: float = PLAYER_BASE_BULLET_SPREAD_DEGREES
+  player_spread_increase_per_boost: float = PLAYER_SPREAD_INCREASE_PER_BOOST
+  player_aim_line_length: int = PLAYER_AIM_LINE_LENGTH
+  player_aim_line_dots: int = PLAYER_AIM_LINE_DOTS
+
+  enemy_radius: int = ENEMY_RADIUS
+  enemy_original_speed: float = ENEMY_ORIGINAL_SPEED
+  initial_enemy_spawn_interval_frames: int = INITIAL_ENEMY_SPAWN_INTERVAL_FRAMES
+  max_enemies: int = MAX_ENEMIES
+  enemy_min_health: int = ENEMY_MIN_HEALTH
+  enemy_max_health: int = ENEMY_MAX_HEALTH
+  enemy_spawn_rate_increase_per_second: float = ENEMY_SPAWN_RATE_INCREASE_PER_SECOND
+  enemy_speed_increase_per_boost: float = ENEMY_SPEED_INCREASE_PER_BOOST
+
+  bullet_radius: int = BULLET_RADIUS
+  bullet_speed: int = BULLET_SPEED
+
+  powerup_fire_rate_boost_amount: float = POWERUP_FIRE_RATE_BOOST_AMOUNT
+  powerup_lifespan_ms: int = POWERUP_LIFESPAN_MS
+  powerup_blink_start_offset_ms: int = POWERUP_BLINK_START_OFFSET_MS
+  powerup_blink_interval_ms: int = POWERUP_BLINK_INTERVAL_MS
+  powerup_spawn_min_interval_ms: int = POWERUP_SPAWN_MIN_INTERVAL_MS
+  powerup_spawn_max_interval_ms: int = POWERUP_SPAWN_MAX_INTERVAL_MS
+  powerup_icon_radius: int = POWERUP_ICON_RADIUS
+  powerup_glow_pulse_frequency_hz: float = POWERUP_GLOW_PULSE_FREQUENCY_HZ
+  powerup_glow_max_extra_radius: int = POWERUP_GLOW_MAX_EXTRA_RADIUS
+
+  explosion_duration_frames: int = EXPLOSION_DURATION_FRAMES
+  explosion_max_radius: int = EXPLOSION_MAX_RADIUS
+
+  permanent_splatter_count: int = PERMANENT_SPLATTER_COUNT
+  permanent_splatter_min_size: int = PERMANENT_SPLATTER_MIN_SIZE
+  permanent_splatter_max_size: int = PERMANENT_SPLATTER_MAX_SIZE
+  permanent_splatter_max_offset_radius: float = PERMANENT_SPLATTER_MAX_OFFSET_RADIUS
+  permanent_splatter_water_lifespan_ms: int = PERMANENT_SPLATTER_WATER_LIFESPAN_MS
+
+  dust_particle_count_per_step: int = DUST_PARTICLE_COUNT_PER_STEP
+  dust_particle_lifespan_ms: int = DUST_PARTICLE_LIFESPAN_MS
+  dust_particle_speed_max: float = DUST_PARTICLE_SPEED_MAX
+  dust_particle_size: int = DUST_PARTICLE_SIZE
+
+  ripple_particle_count_per_step: int = RIPPLE_PARTICLE_COUNT_PER_STEP
+  ripple_particle_lifespan_ms: int = RIPPLE_PARTICLE_LIFESPAN_MS
+  ripple_expand_speed: float = RIPPLE_EXPAND_SPEED
+  ripple_max_radius: int = RIPPLE_MAX_RADIUS
+  ripple_initial_alpha: int = RIPPLE_INITIAL_ALPHA
+
+  menu_background_alpha: int = MENU_BACKGROUND_ALPHA
+
+  palette: Palette = _field(default_factory=Palette)
+
+  @classmethod
+  def load(cls, path: str) -> Settings:
+    """Load settings from a cwd-relative TOML file, falling back to defaults.
+
+    Returns the default :class:`Settings` when the file is missing
+    (:class:`OSError`) or unparseable (:class:`tomllib.TOMLDecodeError`); a
+    partial file only overrides the keys it lists."""
+    try:
+      with open(path, "rb") as fh:
+        data = _tomllib.load(fh)
+    except (OSError, _tomllib.TOMLDecodeError):
+      return cls()
+    return cls.from_dict(data)
