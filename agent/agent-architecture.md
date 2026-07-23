@@ -64,7 +64,9 @@ stdlib in use: `random`, `math`, `json`, `os`, `logging`, `sys`, `pathlib`,
   - `state.py` — `State` + `FSMContext` + `Menu`/`GetName`/`Playing`/`Paused`/
     `GameOver`.
   - `entities/` — `bullet`, `particles`, `player`, `enemy`, `powerups`.
-  - `rendering/` — `text`, `map`, `hud` (draw-only; excluded from coverage).
+  - `rendering/` — `text`, `map`, `hud`. Draw functions live here, but `map.py`
+    also houses the biome *logic* (`generate_map_data`, `get_tile_biome`); the
+    whole package is excluded from coverage (see Known smells).
   - `assets/` — packaged `music/your_8bit_music.ogg` + `text/music_credittxt`,
     resolved via `importlib.resources` by `assets/__init__.py:AssetRegistry`.
 - `config.toml` — cwd-relative user overrides (flat scalars + `[palette]`);
@@ -107,9 +109,11 @@ groups + zero-stats + regen-map path.
   `world.dt` / `world.map_data` / `world.enemy_speed_factor` off it (sprite
   groups forward args to every sprite's `update`, so `world` can't go through
   the group call).
-- `rendering/` is pure draw code (`draw_text`, `draw_text_menu_item`,
-  `generate_map_data`, `get_tile_biome`, `draw_map_on_surface`,
-  `draw_health_bar`).
+- `rendering/` holds the draw functions (`draw_text`, `draw_text_menu_item`,
+  `draw_map_on_surface`, `draw_health_bar`) plus the biome logic
+  (`generate_map_data`, `get_tile_biome`) in `map.py`. The biome logic is pure
+  and tested (`tests/test_map.py`), but the whole `rendering/` package is
+  omitted from the coverage gate (see Known smells).
 - `config.Settings` / `Palette` wrap the tuning constants and load overrides
   from `config.toml` via `tomllib` (defaults as fallback).
 
@@ -119,8 +123,9 @@ on water costs speed (see `Player`/`Enemy` water handling).
 
 ## Project-specific conventions
 
-- **Section dividers:** `# --- Section Name ---` (the existing convention; new
-  code uses the same).
+- **Section dividers:** `# --- Section Name ---` is used in `pyproject.toml`;
+  `src/` uses it sparingly (e.g. the long-dash block around the `Settings`
+  dataclass in `config.py`).
 - **Game state strings:** `menu`, `get_name`, `playing`, `game_over`,
   `paused` — the FSM states in `state.py`.
 - **Domain vocabulary (seed):** player, enemy, bullet, boost (fire-rate +
@@ -139,11 +144,14 @@ fixing it is a deliberate follow-up, not a drive-by.
   powerup shouldn't own the enemy-balance knob). Pinned by
   `tests/test_powerups.py`. Decoupling via an event queue is the follow-up.
 - **`draw_map_on_surface` mutates the global RNG** (`rendering/map.py`) — it
-  calls `random.seed()` / `random.random()` to vary tile textures, which
-  re-seeds the shared global RNG (affects any later `random` caller in the
-  same frame). Flagged with a `TODO` in the source; fixing changes map
-  textures, so it is left alone for now. The map-gen-determinism property test
-  seeds around the call to avoid the mutation leaking across tests.
+  re-seeds the global stream per tile (`random.seed(tile_index)` then
+  `random.randint` for speckles / sand lines / water ripples) so the procedural
+  textures are deterministic, then re-randomises it at the end
+  (`random.seed()`). Mutating the global RNG from a draw function couples
+  rendering to the game RNG and makes draw order observable; fixing it with a
+  local `random.Random` would change the per-tile textures. Flagged with a
+  `TODO` in the source. The map-gen-determinism property test seeds around the
+  call to stop the mutation leaking across tests.
 - **Music starts in `MenuState.on_enter`, guarded by `get_busy()`**
   (`state.py`) — the `if not pygame.mixer.music.get_busy()` guard means
   returning to the menu (from pause / game-over) does not restart the track.
@@ -158,6 +166,12 @@ fixing it is a deliberate follow-up, not a drive-by.
   `world.settings`. The TOML overrides therefore do not yet affect gameplay;
   wiring `world.settings` into the entities is a follow-up (documented in
   `config.toml`).
+- **The coverage gate omits `rendering/*`, which contains tested logic**
+  (`pyproject.toml`) — the `--cov` `omit` drops the whole `rendering/` package
+  to avoid requiring headless draw coverage, but `map.py`'s `generate_map_data`
+  / `get_tile_biome` are pure logic covered by `tests/test_map.py`. Excluding
+  them keeps the gate honest about the *non-rendering* logic it measures, at
+  the cost of not counting that tested biome logic toward the percentage.
 
 ## Discrepancies vs `agent-behaviour.md` — all resolved
 
